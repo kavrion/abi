@@ -59,8 +59,9 @@ congelado como base del resto de capas.
   adaptador y 50 standalone) es la capa Linux opcional: depende de
   `kavrion-abi`, aporta `AbiId::LINUX`, el contrato Linux movido (todos los
   layouts POSIX/Linux en `structs.rs`), `convert`, el motor seccomp
-  (`src/seccomp/`), el codec de frame de señal (`signal_frame.rs`),
-  `security_uapi/`, `linux_entry.rs`, `linux_views/`, `user_runtime/` (feature
+  (`repos/abi-linux/src/seccomp/`), el codec de frame de señal
+  (`repos/abi-linux/src/signal_frame.rs`), `security_uapi/`, `linux_entry.rs`,
+  `linux_views/`, `user_runtime/` (feature
   `user-runtime`) y el dispatcher `dispatch/` (uAPI de red/netlink, DRM/input,
   proceso/exec, montajes, consola, poll/select, SysV IPC y klog, feature
   `kernel-adapter`). El repo incluye manifiesto `abi-linux.toml`
@@ -78,7 +79,8 @@ congelado como base del resto de capas.
   falta de loader nativo validado y bootstrap de handles.
 - El build por defecto de `kernel` es native-only (`default = ["abi-native"]`,
   `cargo tree -p kernel` no incluye `abi-linux`) y sin la feature ejecuta
-  `src/native.rs` (init nativo de línea en contexto kernel). El perfil
+  `repos/kernel/src/native.rs` (init nativo de línea en contexto kernel). El
+  perfil
   Arch-compat activa la feature `abi-linux` y fija PID 1 a `AbiId::LINUX`; el
   default de tareas en `kernel-services` es `AbiId::NATIVE`.
 
@@ -100,8 +102,9 @@ congelado como base del resto de capas.
    estructuras, capacidades, errores, seccomp, frames de señal, file caps,
    vistas `/proc`/`/sys`/cgroup2/`/dev`/`/dev/pts`/`kmsg` y uAPI de red/DRM/
    input/montajes/consola/poll/SysV/klog a las primitivas neutrales; la deuda
-   restante está en tablas rtnetlink privadas en `kernel-net/src/netlink/
-   route.rs`, fallbacks mínimos en `kernel-fs` y wrappers/comentarios neutros.
+   restante está en el inventario neutral de `repos/net/src/netlink/route.rs`,
+   el codec rtnetlink en `repos/abi-linux/src/dispatch/net/`, fallbacks mínimos
+   en `repos/fs` y wrappers/comentarios neutros.
 4. **Fase 4 — empaquetado modular y cierre**: el manifiesto
    `abi-linux.toml` (schema 1, `default=false`) y `PKGBUILD` de
    `kavrion-abi-linux` ya existen; el perfil Arch-compat activa la feature
@@ -132,11 +135,14 @@ congelado como base del resto de capas.
 - `kernel-services` ya no conserva semántica Linux de red, DRM/input, proceso/
   exec/señales/file caps, montajes, vistas, consola, poll/select, SysV IPC ni
   klog; la uAPI y sus tablas están en `abi-linux`. Deuda residual honesta:
-  tablas rtnetlink privadas en `kernel-net/src/netlink/route.rs`; fallbacks
-  mínimos en `kernel-fs/src/sysfs/fallback.rs` y `devfs/catalog.rs`; comentarios
-  en `services/src/fd/mount.rs`; wrapper `dynamic::plan_main(&Elf64Header)`/
-  `ElfError` en services; default `AllowUser` en `core/policy.rs`; reloj/timers
-  KNA con polling/yield; `kavrion-abi` aún conserva `Timespec`, escalares y
+  inventario neutral en `repos/net/src/netlink/route.rs` y codec rtnetlink en
+  `repos/abi-linux/src/dispatch/net/`; fallbacks mínimos en
+  `repos/fs/src/sysfs/fallback.rs` y `repos/fs/src/devfs/catalog.rs`;
+  comentarios en `repos/services/src/fd/mount.rs`; wrapper
+  `dynamic::plan_main(&Elf64Header)`/`ElfError` en
+  `repos/services/src/dynamic/mod.rs`; default `AllowUser` en
+  `repos/core/src/policy.rs`; reloj/timers KNA con polling/yield;
+  `kavrion-abi` aún conserva `Timespec`, escalares y
   `CLOCK_*`. Los servidores/servicios KNA-1 nativos completos, el userland
   ring3 nativo y ARM/microkernel son trabajo posterior.
 - La identidad visible sale de `identity` y de la capa que la consuma; la

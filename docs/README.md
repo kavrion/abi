@@ -166,7 +166,8 @@ a través de `kernel` y de las personalidades.
   `IPC`, `EVENT_QUEUE`, `HANDLE_FS`, `TIMERS`, `VM`, `CONSOLE` y `TIME`;
   `ASYNC_SOCKETS` y `TASK_SPAWN` quedan reservados y fuera de `feature::KNA1`.
 - La capa Linux no pertenece a este crate: `abi-linux` modela su contrato, la
-  traducción de errores, el motor seccomp (`src/seccomp/`), el codec de frame de
+  traducción de errores, el motor seccomp
+  (`repos/abi-linux/src/seccomp/`), el codec de frame de
   señal (`signal_frame.rs`), `security_uapi/`, `linux_entry.rs`, las vistas
   Linux (`linux_views/`), el runtime Linux (`user_runtime/`) y el dispatcher
   `dispatch/` (activado con el default: 773 tests = 50 de contrato + 723 de
@@ -184,9 +185,10 @@ a través de `kernel` y de las personalidades.
   expuesta en `/proc`; la identidad visible sale de `identity.rs` y de la capa
   que la consuma. La deuda restante de neutralidad está en superficies de
   servicio/protocolo y fallbacks mínimos documentados en el workspace
-  (`kernel-net/src/netlink/route.rs`, `kernel-fs/src/sysfs/fallback.rs` y
-  `devfs/catalog.rs`, wrapper `dynamic::plan_main` en services), no en este
-  contrato.
+  (`repos/net/src/netlink/route.rs` como inventario neutral y codec rtnetlink en
+  `repos/abi-linux/src/dispatch/net/`, `repos/fs/src/sysfs/fallback.rs` y
+  `repos/fs/src/devfs/catalog.rs`, wrapper `dynamic::plan_main` en
+  `repos/services/src/dynamic/mod.rs`), no en este contrato.
 - Cualquier tipo nuevo que cruce la frontera necesita test de tamaño,
   alineación y offsets; no se acepta un layout sin comprobación.
 

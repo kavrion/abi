@@ -217,18 +217,21 @@ pub mod syscall {
    hooks ABI neutrales; el dispatcher nativo KNA-1 cubre `VERSION`,
    `TASK_SELF`, `YIELD`, `EXIT`, handles, canales, `EVENT_WAIT`, VM con W^X,
    FS por handles y timers, y el default native-only de `kernel` ejecuta
-   `src/native.rs` (consola de línea en contexto kernel); solo `TASK_SPAWN`
-   queda reservado (`NotSupported`). `ASYNC_SOCKETS` queda reservado hasta que
-   exista su servicio.
+   `repos/kernel/src/native.rs` (consola de línea en contexto kernel); solo
+   `TASK_SPAWN` queda reservado (`NotSupported`). `ASYNC_SOCKETS` queda
+   reservado hasta que exista su servicio.
 3. **Fase 3 (en curso)**: el dispatcher Linux vive en
-   `repos/abi-linux/src/dispatch/`, con `src/seccomp/`, `src/signal_frame.rs`,
-   `security_uapi/`, `linux_views/`, `user_runtime/` y feature
+   `repos/abi-linux/src/dispatch/`, con `repos/abi-linux/src/seccomp/`,
+   `repos/abi-linux/src/signal_frame.rs`, `security_uapi/`, `linux_views/`,
+   `user_runtime/` y feature
    `kernel-adapter` (773 tests default = 50 contrato + 723 adaptador; 50
    standalone). La uAPI Linux de red, DRM/input, proceso/exec, montajes,
    consola, poll/select, SysV IPC y klog ya está movida; la deuda restante está
-   en superficies de protocolo/fallbacks mínimos (`kernel-net/src/netlink/
-   route.rs`, `kernel-fs/src/sysfs/fallback.rs` y `devfs/catalog.rs`, wrapper
-   `dynamic::plan_main` en services) y en `TASK_SPAWN`/servicios KNA nativos
+   en superficies de protocolo/fallbacks mínimos (`repos/net/src/netlink/route.rs`
+   como inventario neutral, codec rtnetlink en
+   `repos/abi-linux/src/dispatch/net/`, `repos/fs/src/sysfs/fallback.rs` y
+   `repos/fs/src/devfs/catalog.rs`, wrapper `dynamic::plan_main` en
+   `repos/services/src/dynamic/mod.rs`) y en `TASK_SPAWN`/servicios KNA nativos
    completos.
 4. **Fase 4 (paquete base presente)**: `repos/abi-linux` incluye manifiesto
    `abi-linux.toml` (schema 1, `default=false`) y `PKGBUILD` de
