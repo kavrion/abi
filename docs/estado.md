@@ -1,79 +1,124 @@
-# kernel-abi — estado y pendientes
+# abi — estado y pendientes
 
-## Estado
+## Estado actual
 
-Contrato ABI de Linux x86_64 integrado en F6 (red, arranque e instalación).
-`Stat` replica el `struct stat` de Linux
-x86_64 (144 bytes), `Termios` el kernel ABI de 36 bytes (`c_cc` en el offset 17;
-las velocidades viven en `termios2`, no modelado), `WinSize` ocupa 8 bytes y
-`Statx` ya es el struct completo de 256 bytes: `stx_mnt_id` en 0x90 y
-`__spare[13]` hasta 0x100. `StatxMask` define `STATX_BASIC_STATS = 0x7ff`.
-`CloneArgs` replica el `struct clone_args` de Linux x86_64 (88 bytes) con
-`SIZE_VER0`/`SIZE_VER1`/`SIZE_VER2` en 64/80/88 y los offsets de todos sus
-campos fijados por tests. `LinuxDirent` (18 bytes de cabecera, `d_name` desde
-18) y `LinuxDirent64` (19 bytes, `d_type` en 18) documentan los dos formatos de
-`getdents`. `syscall::nr` cubre L0-L3; el resto se añade al implementar cada
-nivel. Los `AT_*` de `types` siguen los valores Linux (`AT_FDCWD = -100`,
-`AT_EMPTY_PATH = 0x1000`). `CloneFlags` fija `NEWUTS=0x04000000`,
-`NEWIPC=0x08000000` y `NEWTIME=0x80` según Linux; `structs` incluye `OpenHow`
-(24 bytes), `XattrArgs` (16 bytes), `Itimerspec` (32 bytes), `SignalfdSiginfo`
-(128 bytes), `Fsid` (8 bytes) y `Statfs` (120 bytes). `syscall::nr` incluye
-`GETRUSAGE=98`, `SETHOSTNAME=170`, `SETDOMAINNAME=171`, `NAME_TO_HANDLE_AT`,
-`OPEN_BY_HANDLE_AT`, `BPF`, `COPY_FILE_RANGE`, `OPEN_TREE=428`,
-`MOVE_MOUNT=429`, `FSOPEN=430`, `FSCONFIG=431`, `FSMOUNT=432`, `FSPICK=433`,
-`OPENAT2=437`, `MOUNT_SETATTR=442`, `QUOTACTL_FD=443`, `SETXATTRAT=463` y los números 464-466
-(`MAX_NR=466`). El módulo `identity` fija la identidad del kernel
-(`SYSNAME="Linux"`, `PRODUCT="Kavrion"`, `PRODUCT_VERSION="0.1.0"`,
-`RELEASE="0.1.0-kavrion"`, `VERSION="#1 Kavrion 0.1.0"`, `MACHINE="x86_64"`,
-`VERSION_LINE="Kavrion version 0.1.0-kavrion (Kavrion) #1 Kavrion 0.1.0"`,
-`OS_RELEASE=RELEASE` y `VERSION_SYSCTL=VERSION`). La suite de host suma 47
-tests (incluye identidad, encoding `ioprio`, layouts de
-`open_how`/`xattr_args`/`MountAttr` y los números nuevos). El módulo
-`mount` añade las constantes Linux de la API nueva de montaje
-(`open_tree`/`move_mount`/`fsopen`/`fsconfig`/`fsmount`/`mount_setattr`),
-`OPEN_TREE_*`/`AT_*`, `MOUNT_ATTR_*` y `MountAttr` (32 bytes: `attr_set` 0,
-`attr_clr` 8, `propagation` 16, `userns_fd` 24). El módulo `socket` define
-`Ucred` (12 bytes: `pid` 0, `uid` 4, `gid` 8) y `CmsgHdr` (16 bytes:
-`cmsg_len` 0, `cmsg_level` 8, `cmsg_type` 12) para
-`SCM_CREDENTIALS`/`SCM_RIGHTS`; `SCM_RIGHTS` añade un array nativo de `int`;
-`SockaddrNl` (12 bytes) queda en `structs`. Los módulos `caps` (`CAP_LAST_CAP=40`,
-`CAP_*`, `LINUX_CAPABILITY_VERSION_3`, `CapUserHeader`, `CapUserData`),
-`statfs` (magias y módulo `st`) y `seccomp` (`SECCOMP_*`, `SockFilter`,
-`SockFprog`, `SeccompData`) forman parte del contrato. Faltan `Rusage`,
-`SigAction`, `SigSet`, `Itimerval` y los flags `RESOLVE_*` de `openat2` (el
-número `OPENAT2` y `OpenHow` ya están; el kernel acepta la máscara `0x3f`,
-rechaza `BENEATH` e `IN_ROOT` simultáneos y aplica contención best-effort).
+Fase 2/3 del refactor ABI: el crate neutral `kavrion-abi` está separado y
+congelado como base del resto de capas.
 
-## Roadmap y pendientes
+- Paquete `kavrion-abi` (import `kavrion_abi`), `no_std` fuera de tests,
+  `#![forbid(unsafe_code)]`, sin dependencias y con `alloc` solo para `Message`
+  y tests.
+- Módulos reales en `src/`: `abi`, `caps`, `error`, `flags`, `handle`,
+  `identity`, `ipc`, `memory`, `mount`, `syscall`, `time` y `types`.
+- Tipos y constantes neutrales compartidos con servicios y personalidades:
+  `Timespec`, `Timeval`, `Rlimit`, `Termios`, `WinSize`, `Itimerval`,
+  `Itimerspec`, `PeerCredentials`, `CLOCK_*`, módulo `time`, `USEC_PER_SEC` y
+  `NSEC_PER_SEC_U64`, además de flags y escalares existentes. `UtsName`,
+  `SockaddrIn`, `SigEvent` y `SignalfdSiginfo` ya no están en `kavrion-abi`:
+  se movieron a `repos/abi-linux/src/structs.rs`.
+- `KvError` tiene 60 variantes con códigos estables 1..=60 y estado crudo
+  `-0x1000_0000 - code`; `KvResult` es el resultado neutral del kernel.
+- `KnaVersion::CURRENT` declara KNA-1.0, kernel 0.1 y los bits de
+  característica `HANDLES`, `IPC`, `EVENT_QUEUE`, `HANDLE_FS` y `TIMERS`
+  (`ASYNC_SOCKETS` reservado, aún fuera de `KNA1`).
+- La tabla `syscall::nr` enumera 26 llamadas (`VERSION=0`..`TIMER_SET=25`,
+  `NEXT=26`) con nombre estable en `syscall::name`.
+- `AbiDescriptor::NATIVE` declara `id=NATIVE`, `abi 1.0`, `runtime 1.0`,
+  capacidades `ABI_CAP_NATIVE | ABI_CAP_HANDLE_TRANSFER | ABI_CAP_COEXISTENT`
+  y nombre `kna-1`.
+- `identity` publica `PRODUCT="Kavrion"`, `PRODUCT_VERSION="0.1.0"`,
+  `RELEASE="0.1.0-kavrion"`, `VERSION="#1 Kavrion 0.1.0"`, `MACHINE="x86_64"`,
+  `VERSION_LINE`, `OS_RELEASE=RELEASE` y `VERSION_SYSCTL=VERSION`. `SYSNAME`
+  no vive aquí: lo aporta `abi-linux` como `Linux` para su capa de
+  compatibilidad.
+- Suite de host: 22 tests, todos en `#[cfg(test)] mod tests` dentro de `src/`
+  (incluye `neutral_struct_layouts_and_clock_constants` en `types.rs`).
 
-La fuente canónica de los próximos pasos es [`tecnica.md`](tecnica.md) §7. El
-inventario de deuda y límites está en [`docs/README.md`](README.md) § Límites, deuda
-y próximos pasos. Esta página no duplica esas listas.
+## Relación con el kernel y las personalidades
 
-Estado integrado del workspace:
+- `repos/abi-native` implementa `AbiPersonality` para `AbiId::NATIVE` y
+  depende solo de `kavrion-abi`.
+- `repos/services` (`kernel-services`, 779 tests) concentra los servicios
+  neutrales (procesos, fd, VFS, consola, red, DRM, input, almacenamiento,
+  drivers, `user_mem`, `console_io`, `timer`, `poll_support`, `select`,
+  `sysvipc`, `init`, hooks ABI neutrales y cache `CURRENT_ABI`) sobre
+  `KvError`/`KvResult` y los tipos neutrales de este crate; no depende de
+  `abi-linux` ni `abi-native`, y su feature `test-support` expone helpers de
+  prueba.
+- `repos/abi-linux` (`abi-linux`, 404 tests con adaptador y 49 standalone) es
+  la capa Linux opcional: depende de `kavrion-abi`, aporta `AbiId::LINUX`, el
+  contrato Linux movido (incluidos `UtsName`, `SockaddrIn`, `SigEvent` y
+  `SignalfdSiginfo` en `structs.rs`), la traducción de errores, el motor
+  seccomp (`src/seccomp/`), el codec de frame de señal (`signal_frame.rs`) y el
+  dispatcher `dispatch/` (62 archivos, feature `kernel-adapter`).
+  `kernel-user` usa `default-features = false` (solo contrato, sin
+  `kernel-services`). El repo incluye manifiesto `abi-linux.toml` (schema 1,
+  `default=false`) y `PKGBUILD` de `kavrion-abi-linux`.
+- `repos/kernel/src/abi.rs` registra `NativePersonality` siempre y
+  `LinuxPersonality` solo con `#[cfg(feature = "abi-linux")]` y despacha por el
+  `AbiId` de la tarea. El dispatcher nativo real del kernel cubre por ahora
+  `VERSION` (copia validada de `KnaVersion`), `TASK_SELF`, `YIELD` y `EXIT`, y
+  devuelve `KvError::NotSupported` para el resto.
+- El build por defecto de `kernel` es native-only (`default = ["abi-native"]`,
+  `cargo tree -p kernel` no incluye `abi-linux`) y sin la feature ejecuta
+  `src/native.rs` (init nativo de línea en contexto kernel). El perfil
+  Arch-compat activa la feature `abi-linux` y fija PID 1 a `AbiId::LINUX`; el
+  default de tareas en `kernel-services` es `AbiId::NATIVE`.
 
-1. F6 integra red (TCP fiable, DHCP con renovación/rebinding, sockets ICMP
-   `SOCK_DGRAM`/`SOCK_RAW` y `ping_group_range` en
-   `/proc/sys/net/ipv4/ping_group_range`, netlink `ROUTE`), arranque
-   (systemd 262 hasta Multi-User) e instalación.
-2. Identidad Kavrion sin romper la ABI Linux: cerrada el 2026-12-17 con
-   `identity.rs` (`SYSNAME=Linux`, release `0.1.0-kavrion`). Verificado en VM:
-   `uname -a` -> `Linux kavrion 0.1.0-kavrion #1 Kavrion 0.1.0 x86_64 GNU/Linux`,
-   `hostnamectl` -> `Operating System: Kavrion`, `Kernel: Linux 0.1.0-kavrion`.
-3. Tiempo de arranque: cerrado el 2026-12-17 con la caché de directorios de
-   ext4; QEMU/OVMF/KVM baja de ~41 s a ~28 s de pared (kernel ~0.25 s,
-   userspace dominante).
-4. Instalación completa de `xinstall`: cerrada el 2026-12-17 con validación
-   post-instalación y autoinstalación `cidata`, confirmada en la ISO online
-   final del 2026-12-20. La ISO live aún usa el kernel de compatibilidad Arch
-   enmascarado con `quiet`; Kavrion no tiene todavía ISO9660, SquashFS ni
-   dispositivos loop, que son el siguiente hito para una live Kavrion completa.
+## Fases y quehacer futuro
 
-Límites de alcance: el DNS externo no se puede verificar en el entorno; los
-errores ICMP completos siguen pendientes; LUKS y el btrfs real quedan fuera del
-MVP; systemd mantiene el Warning/taint old-kernel por la versión numérica
-`0.1.0` (< 5.14); polkit y las ACL de journal tienen limitaciones conocidas.
+1. **Fase 1 (completada)**: contrato neutral KNA-1, errores propios, tipos,
+   flags, handles, capacidades, identidad, personalidades y registro del kernel.
+   Cerrada en contrato y tests de host.
+2. **Fase 2 (completada)**: servicios neutrales movidos a `repos/services`
+   (`kernel-services`, 779 tests) sobre `KvError`/`KvResult`, tipos neutrales y
+   hooks ABI neutrales; `abi-linux` contiene el dispatcher `dispatch/` con
+   feature `kernel-adapter`, `seccomp/` y `signal_frame.rs`, y `kernel` tiene
+   perfil default native-only con init nativo. Queda conectar las syscalls KNA-1
+   de handles, VM, tiempo, consola, canales, eventos, FS y temporizadores en el
+   dispatcher nativo (cada llamada conserva número y layout `repr(C)`).
+3. **Fase 3 — traducción Linux completa (en curso)**: `abi-linux` traduce flags,
+   estructuras, capacidades, errores, seccomp y frames de señal a las primitivas
+   neutrales; la deuda restante está en superficies de servicio/protocolo
+   (`/proc`, `/sys`, cgroup2, netlink, DRM/input/console, loader ELF/auxv) y en
+   los codecs wire 9P2002.L/netlink, no en `kavrion-abi`.
+4. **Fase 4 — empaquetado modular y cierre**: el manifiesto
+   `abi-linux.toml` (schema 1, `default=false`) y `PKGBUILD` de
+   `kavrion-abi-linux` ya existen; el perfil Arch-compat activa la feature
+   `abi-linux` y el default native-only no la enlaza. Quedan firma del
+   adaptador, sincronizar el bloque de conformidad del manifiesto y activación
+   modular completa. El repositorio es `repos/abi` y el package `kavrion-abi`.
 
-- Próximos tipos y flags: [`tecnica.md`](tecnica.md) §7.
-- Estado de fases del workspace y límites del contrato: [`docs/README.md`](README.md) § Límites, deuda y próximos pasos.
-- Tests y verificación: [`uso.md`](uso.md).
+## Límites y deuda
+
+- El dispatcher KNA-1 del kernel solo implementa el subconjunto mínimo de
+  Fase 1/2 (`VERSION`, `TASK_SELF`, `YIELD`, `EXIT`); el resto de llamadas
+  listadas en `syscall::nr` son contrato futuro y devuelven `NotSupported`
+  hasta que existan sus servicios neutrales.
+- `KnaVersion::CURRENT` declara los bits de característica de KNA-1.0, pero la
+  disponibilidad efectiva de cada servicio depende del dispatcher; el bit
+  `ASYNC_SOCKETS` está reservado y no forma parte de `feature::KNA1`.
+- La capa Linux es opcional en `kernel` (default native-only sin enlazarla); el
+  perfil Arch-compat la activa explícitamente con la feature `abi-linux`. El
+  paquete base (manifiesto + `PKGBUILD`) existe; firma y activación modular
+  completa quedan pendientes.
+- `kernel-services` ya no conserva codificación Linux de frames/eventos,
+  constantes de señales/inotify/seccomp/waitid, `ostype` fijo ni el adaptador
+  de tests antiguo. La deuda restante está en superficies de servicio/protocolo:
+  `/proc`, `/sys`, cgroup2 y sus backends; netlink y `net/netlink_socket`;
+  DRM/input/console termios e ioctls UAPI; structs POSIX/Linux compartidos
+  (`Termios`, `WinSize`, `Timeval`, `Itimerval`, `Itimerspec`, `Rlimit`) en
+  `kavrion-abi`; codecs wire 9P2002.L/netlink (`wire_error`, `linux_errno`); y
+  loader ELF/auxv/platform Linux en servicios. Los servidores/servicios KNA-1
+  nativos completos, el userland ring3 nativo y ARM/microkernel son trabajo
+  posterior.
+- La identidad visible sale de `identity` y de la capa que la consuma; el
+  `ostype` de `/proc/sys/kernel/ostype` es configurable
+  (`set_proc_ostype`/`proc_ostype`, default producto Kavrion y `Linux` en el
+  perfil compat).
+- La conformidad cruzada entre KNA-1 y las personalidades se verifica con tests
+  de host en cada crate y con los smokes del workspace; no existe aún un helper
+  de conformidad binaria externo.
+
+Véase [`tecnica.md`](tecnica.md) §7 para el detalle de diseño y
+[`docs/README.md`](README.md) § Límites, deuda y próximos pasos.

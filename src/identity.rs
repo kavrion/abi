@@ -1,31 +1,29 @@
-//! Kernel identity strings shared by `uname(2)` and `/proc`.
+//! Neutral kernel identity strings.
 //!
-//! `SYSNAME` stays `Linux` because glibc, systemd and userland tools use it
-//! to detect the Linux userspace ABI. Kavrion identity is carried by the
-//! kernel release suffix (`-kavrion`) and by the version string.
+//! These constants describe the Kavrion product and release. The optional
+//! `abi-linux` personality adds the Linux `SYSNAME` required by glibc,
+//! systemd and Arch userland tools while preserving this product identity.
 
-/// `uname(2)` sysname required by the Linux userspace ABI.
-pub const SYSNAME: &str = "Linux";
 /// Public product name.
 pub const PRODUCT: &str = "Kavrion";
 /// Product version taken from the crate package version.
 pub const PRODUCT_VERSION: &str = env!("CARGO_PKG_VERSION");
-/// `uname(2)` release: product version with the Kavrion suffix.
+/// Release string: product version with the Kavrion suffix.
 pub const RELEASE: &str = concat!(env!("CARGO_PKG_VERSION"), "-kavrion");
-/// `uname(2)` version string.
+/// Version string.
 pub const VERSION: &str = concat!("#1 Kavrion ", env!("CARGO_PKG_VERSION"));
-/// `uname(2)` machine architecture.
+/// Machine architecture.
 pub const MACHINE: &str = "x86_64";
-/// `/proc/version` line.
+/// Version report line used by procfs.
 pub const VERSION_LINE: &str = concat!(
     "Kavrion version ",
     env!("CARGO_PKG_VERSION"),
     "-kavrion (Kavrion) #1 Kavrion ",
     env!("CARGO_PKG_VERSION")
 );
-/// `/proc/sys/kernel/osrelease` value (without the trailing newline).
+/// Release sysctl value (without the trailing newline).
 pub const OS_RELEASE: &str = RELEASE;
-/// `/proc/sys/kernel/version` value (without the trailing newline).
+/// Version sysctl value (without the trailing newline).
 pub const VERSION_SYSCTL: &str = VERSION;
 
 #[cfg(test)]
@@ -33,14 +31,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn identity_stays_linux_compatible_while_naming_kavrion() {
-        assert_eq!(SYSNAME, "Linux");
+    fn identity_names_kavrion() {
+        assert_eq!(PRODUCT, "Kavrion");
         assert!(RELEASE.ends_with("-kavrion"));
         assert!(RELEASE.starts_with(PRODUCT_VERSION));
         assert!(VERSION.contains(PRODUCT));
         assert!(VERSION_LINE.starts_with("Kavrion version "));
         assert!(VERSION_LINE.contains(RELEASE));
-        assert!(VERSION_LINE.contains(PRODUCT));
         assert_eq!(OS_RELEASE, RELEASE);
         assert_eq!(VERSION_SYSCTL, VERSION);
     }

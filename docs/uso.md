@@ -1,22 +1,40 @@
-# kernel-abi — uso y verificación
+# abi — uso y verificación
 
-## Build
+## Build y tests
+
+Desde la raíz del workspace del kernel Kavrion:
 
 ```bash
-cargo test -p kernel-abi --offline
+source scripts/env.sh
+cargo test -p kavrion-abi --offline
 ```
 
-La suite de host suma **47 tests**.
+La suite de host suma **22 tests**. El paquete se llama `kavrion-abi` y se
+importa como `kavrion_abi`; el directorio del repositorio es `repos/abi`.
+
+Comprobaciones adicionales:
+
+```bash
+cargo check -p kavrion-abi --target x86_64-unknown-none --offline
+cargo clippy -p kavrion-abi --all-targets --offline -- -D warnings
+```
 
 ## Verificación
 
-La matriz completa de host (47 tests), compilación bare-metal, lint y smokes de
-integración está en [`docs/README.md`](README.md) § Tests y verificación. El
-crate no tiene binario bare-metal propio: los smokes ejercitan la ABI a través
-de `kernel-core` y `kernel`.
+La matriz completa (tests de host por módulo, compilación bare-metal, lint y
+smokes de integración) está en [`docs/README.md`](README.md) § Tests y
+verificación. El crate no tiene binario bare-metal propio: los smokes ejercitan
+la ABI a través de `kernel`, `kernel-core` y las personalidades.
+
+El contrato de `KNA-1` se valida en host con tests de códigos de error,
+tamaños/offsets `repr(C)`, máscaras de flags/capacidades/derechos, números de
+syscall y descriptor de personalidad.
 
 ## Workspace
 
-Este repositorio forma parte del workspace del kernel Kavrion. Los crates entre
-repos usan dependencias de path hermanas (`../kernel-*`); clona el workspace
-completo para compilar.
+Este repositorio (`kavrion-abi` en `repos/abi`) forma parte del workspace del
+kernel Kavrion y se edita junto al resto de repos de componentes bajo `repos/`.
+Los crates entre repos usan dependencias de path hermanas; `abi-linux` y
+`abi-native` lo declaran como `kavrion-abi = { path = "../abi" }`, y
+`kernel-services` depende de él para sus errores/tipos neutrales. Clona el
+workspace completo para compilar.
