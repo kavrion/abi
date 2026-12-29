@@ -64,7 +64,8 @@ La API reexportada desde la raíz del crate está documentada en
 - Kernel: `repos/kernel/src/abi.rs` registra `NativePersonality` siempre y
   `LinuxPersonality` solo con la feature `abi-linux`; enruta según el `AbiId`
   de cada tarea. El default de `kernel` es native-only y sin la feature ejecuta
-  `src/native.rs`; el perfil Arch-compat activa `abi-linux` explícitamente.
+  `repos/kernel/src/native.rs`; el perfil Arch-compat activa `abi-linux`
+  explícitamente.
   `kernel-user` (`repos/user`) es ahora userland nativo KNA-1 sobre
   `kavrion-abi`; el runtime Linux se movió a `abi_linux::user_runtime` (feature
   `user-runtime` de `abi-linux`). `repos/abi-linux` incluye manifiesto
