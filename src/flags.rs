@@ -1,7 +1,9 @@
-//! Userspace ABI flag types.
+//! Neutral flag types for open, access and extended attributes.
 //!
-//! Kept as explicit newtypes instead of macros at call sites so the compiler
-//! can catch accidental mixing of different flag domains.
+//! The bit values are opaque to the neutral core. The `abi-linux` personality
+//! translates its userspace flags into these values at the syscall boundary;
+//! starting with identical bit positions keeps the transition lossless while
+//! the native ABI keeps its own documented values.
 
 macro_rules! flags {
     ($name:ident, $ty:ty, [$($flag:ident = $value:expr),* $(,)?]) => {
@@ -80,160 +82,29 @@ flags!(
 
 flags!(AccessMode, u32, [READ = 4, WRITE = 2, EXEC = 1, F_OK = 0,]);
 
-flags!(
-    MapFlags,
-    u32,
-    [
-        SHARED = 0x01,
-        PRIVATE = 0x02,
-        FIXED = 0x10,
-        ANONYMOUS = 0x20,
-        GROWSDOWN = 0x0100,
-        DENYWRITE = 0x0800,
-        EXECUTABLE = 0x1000,
-        LOCKED = 0x2000,
-        NORESERVE = 0x4000,
-        POPULATE = 0x8000,
-        NONBLOCK = 0x10000,
-        STACK = 0x20000,
-        HUGETLB = 0x40000,
-        SYNC = 0x80000,
-        FIXED_NOREPLACE = 0x100000,
-    ]
-);
-
-flags!(
-    ProtFlags,
-    u32,
-    [
-        NONE = 0,
-        READ = 1,
-        WRITE = 2,
-        EXEC = 4,
-        GROWSDOWN = 0x01000000,
-        GROWSUP = 0x02000000,
-    ]
-);
-
-flags!(
-    CloneFlags,
-    u64,
-    [
-        VM = 0x00000100,
-        FS = 0x00000200,
-        FILES = 0x00000400,
-        SIGHAND = 0x00000800,
-        PIDFD = 0x00001000,
-        PTRACE = 0x00002000,
-        VFORK = 0x00004000,
-        PARENT = 0x00008000,
-        THREAD = 0x00010000,
-        NEWNS = 0x00020000,
-        NEWUTS = 0x04000000,
-        NEWIPC = 0x08000000,
-        NEWUSER = 0x10000000,
-        NEWPID = 0x20000000,
-        NEWNET = 0x40000000,
-        NEWCGROUP = 0x02000000,
-        IO = 0x80000000,
-        CLEAR_SIGHAND = 0x100000000,
-        NEWTIME = 0x00000080,
-    ]
-);
-
-flags!(
-    StatxMask,
-    u32,
-    [
-        TYPE = 0x001,
-        MODE = 0x002,
-        NLINK = 0x004,
-        UID = 0x008,
-        GID = 0x010,
-        ATIME = 0x020,
-        MTIME = 0x040,
-        CTIME = 0x080,
-        INO = 0x100,
-        SIZE = 0x200,
-        BLOCKS = 0x400,
-        BASIC_STATS = 0x7ff,
-        BTIME = 0x800,
-        MNT_ID = 0x1000,
-        DIOALIGN = 0x2000,
-        MNT_ID_UNIQUE = 0x4000,
-    ]
-);
-
-flags!(
-    EpollFlags,
-    u32,
-    [
-        IN = 0x0001,
-        PRI = 0x0002,
-        OUT = 0x0004,
-        ERR = 0x0008,
-        HUP = 0x0010,
-        NVAL = 0x0020,
-        RDNORM = 0x0040,
-        RDBAND = 0x0080,
-        WRNORM = 0x0100,
-        WRBAND = 0x0200,
-        MSG = 0x0400,
-        RDHUP = 0x2000,
-        EXCLUSIVE = 1 << 28,
-        WAKEUP = 1 << 29,
-        ONESHOT = 1 << 30,
-        ET = 1 << 31,
-    ]
-);
-
-flags!(
-    FutexFlags,
-    u32,
-    [
-        WAIT = 0,
-        WAKE = 1,
-        FD = 2,
-        REQUEUE = 3,
-        CMP_REQUEUE = 4,
-        WAKE_OP = 5,
-        LOCK_PI = 6,
-        UNLOCK_PI = 7,
-        TRYLOCK_PI = 8,
-        WAIT_BITSET = 9,
-        WAKE_BITSET = 10,
-        WAIT_REQUEUE_PI = 11,
-        CMP_REQUEUE_PI = 12,
-        PRIVATE_FLAG = 128,
-        CLOCK_REALTIME = 256,
-    ]
-);
-
-/// Extended-attribute (`xattr`) flag bits and size limits.
-///
-/// The values match the Linux x86_64 ABI used by the `*xattr` syscalls.
+/// Extended attribute flags and limits.
 pub mod xattr {
-    /// Fail with `EEXIST` when the attribute already exists.
+    /// Fail with `AlreadyExists` when the attribute already exists.
     pub const CREATE: u32 = 1;
-    /// Fail with `ENODATA` when the attribute does not exist.
+    /// Fail with `NoData` when the attribute does not exist.
     pub const REPLACE: u32 = 2;
-    /// Maximum accepted attribute name length (`XATTR_NAME_MAX`).
+    /// Maximum accepted attribute name length.
     pub const NAME_MAX: usize = 255;
-    /// Maximum accepted attribute value size (`XATTR_SIZE_MAX`, 64 KiB).
+    /// Maximum accepted attribute value size.
     pub const SIZE_MAX: usize = 64 * 1024;
-    /// Maximum accepted attribute listing size (`XATTR_LIST_MAX`, 64 KiB).
+    /// Maximum accepted attribute listing size.
     pub const LIST_MAX: usize = 64 * 1024;
 }
 
-/// `setxattr` flag: fail with `EEXIST` when the attribute already exists.
+/// Create-only extended attribute flag.
 pub const XATTR_CREATE: u32 = xattr::CREATE;
-/// `setxattr` flag: fail with `ENODATA` when the attribute does not exist.
+/// Replace-only extended attribute flag.
 pub const XATTR_REPLACE: u32 = xattr::REPLACE;
-/// Maximum accepted attribute name length (`XATTR_NAME_MAX`).
+/// Maximum accepted extended attribute name length.
 pub const XATTR_NAME_MAX: usize = xattr::NAME_MAX;
-/// Maximum accepted attribute value size (`XATTR_SIZE_MAX`, 64 KiB).
+/// Maximum accepted extended attribute value size.
 pub const XATTR_SIZE_MAX: usize = xattr::SIZE_MAX;
-/// Maximum accepted attribute listing size (`XATTR_LIST_MAX`, 64 KiB).
+/// Maximum accepted extended attribute listing size.
 pub const XATTR_LIST_MAX: usize = xattr::LIST_MAX;
 
 #[cfg(test)]
@@ -247,37 +118,17 @@ mod tests {
         assert!(flags.contains(OpenFlags::WRONLY));
         assert!(!flags.contains(OpenFlags::APPEND));
         assert_eq!(flags.bits(), 0o1 | 0o100 | 0o1000);
+        assert_eq!(AccessMode::READ.bits(), 4);
+        assert_eq!(AccessMode::WRITE.bits(), 2);
+        assert_eq!(AccessMode::EXEC.bits(), 1);
     }
 
     #[test]
-    fn clone_constants() {
-        assert_eq!(CloneFlags::VM.bits(), 0x100);
-        assert_eq!(CloneFlags::NEWNS.bits(), 0x0002_0000);
-        assert_eq!(CloneFlags::NEWCGROUP.bits(), 0x0200_0000);
-        assert_eq!(CloneFlags::NEWUTS.bits(), 0x0400_0000);
-        assert_eq!(CloneFlags::NEWIPC.bits(), 0x0800_0000);
-        assert_eq!(CloneFlags::NEWUSER.bits(), 0x1000_0000);
-        assert_eq!(CloneFlags::NEWPID.bits(), 0x20000000);
-        assert_eq!(CloneFlags::NEWNET.bits(), 0x4000_0000);
-        assert_eq!(CloneFlags::NEWTIME.bits(), 0x0000_0080);
-    }
-
-    #[test]
-    fn statx_mask_covers_the_linux_basic_stats() {
-        assert_eq!(StatxMask::BASIC_STATS.bits(), 0x7ff);
-        assert!(StatxMask::BASIC_STATS.contains(StatxMask::TYPE));
-        assert!(StatxMask::BASIC_STATS.contains(StatxMask::SIZE));
-        assert!(!StatxMask::BASIC_STATS.contains(StatxMask::BTIME));
-    }
-
-    #[test]
-    fn xattr_constants_match_linux() {
+    fn xattr_limits_are_bounded() {
         assert_eq!(XATTR_CREATE, 1);
         assert_eq!(XATTR_REPLACE, 2);
         assert_eq!(XATTR_NAME_MAX, 255);
         assert_eq!(XATTR_SIZE_MAX, 64 * 1024);
         assert_eq!(XATTR_LIST_MAX, 64 * 1024);
-        assert_eq!(xattr::CREATE, XATTR_CREATE);
-        assert_eq!(xattr::REPLACE, XATTR_REPLACE);
     }
 }

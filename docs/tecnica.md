@@ -1,161 +1,243 @@
-# kernel-abi — documentación técnica
+# abi — documentación técnica
 
-**Versión:** 0.5 · **Fecha:** 2026-12-20 · **Estado:** contrato ABI vigente;
-47 tests de host
+**Versión:** 0.1 · **Estado:** contrato neutral KNA-1 de Fase 2/3; 33 tests de
+host.
 
 ## 1. Propósito
 
-kernel-abi es el **contrato binario** entre el kernel y el userland. No contiene
-lógica de kernel ni de userland: solo tipos, constantes y números. Cualquier
-cambio incompatible aquí rompe binarios Arch.
+`kavrion-abi` (import `kavrion_abi`, repositorio `repos/abi`) es el crate
+neutral que define **Kavrion Native ABI 1 (KNA-1)**. No contiene lógica de
+kernel ni de userland: solo errores, tipos, flags, handles, capacidades,
+identidad, descriptores de personalidad y contratos de syscalls, memoria e IPC.
+
+Es la base sobre la que se construyen las personalidades ABI. `abi-native`
+implementa la personalidad nativa por defecto y `abi-linux` implementa la capa
+opcional de compatibilidad Linux; el núcleo de Kavrion solo comparte estas
+primitivas neutrales.
 
 ## 2. Capa y dependencias
 
-- Capa: ABI de userspace (nivel 0 del stack).
+- Capa: contrato neutral de ABI (base del grafo).
 - Depende de: nada.
-- Lo consumen hoy: `kernel-core`, `kernel`, `kernel-fs`, `kernel-net`,
-  `kernel-drivers` y `kernel-user`. `kernel-gfx` aún no lo declara en su
-  `Cargo.toml`.
-- `no_std`, `#![forbid(unsafe_code)]`.
+- Lo consumen directamente: `abi-linux`, `abi-native`, `kernel`,
+  `kernel-core`, `kernel-fs`, `kernel-net` y `kernel-services`. `kernel-user`
+  es ahora userland nativo KNA-1 sobre `kavrion-abi`; el runtime Linux vive en
+  `abi_linux::user_runtime` (feature `user-runtime`).
+- `no_std` fuera de tests, `#![forbid(unsafe_code)]`, sin dependencias
+  externas. `alloc` se usa para los vectores de `Message` y en tests.
 
 ## 3. Decisiones de diseño
 
-1. **Newtypes** para PIDs, UIDs, off_t, etc., para que el compilador impida
-   mezclar argumentos.
-2. **Flags como structs** (`repr(transparent)`) con constantes asociadas, no
-   enteros sueltos. Evita `O_RDONLY | PROT_WRITE` accidental.
-3. **Structs `repr(C)`** y tests de tamaño/alineación. `Stat` es el layout
-   Linux x86_64 de 144 bytes; `Termios` es el kernel ABI de 36 bytes (`c_cc`
-   en 17; las velocidades viven en `termios2`, no modelado), `WinSize` el de
-   8 bytes, `Statx` el de 256 bytes (`stx_mnt_id` en 0x90, `__spare` en 0x98)
-   y `CloneArgs` el `struct clone_args` de 88 bytes con las versiones de 64
-   (`SIZE_VER0`), 80 (`SIZE_VER1`) y 88 (`SIZE_VER2`). `LinuxDirent` y
-   `LinuxDirent64` describen las cabeceras de 18 y 19 bytes de `getdents` y
-   `getdents64`. `OpenHow` (24 bytes: `flags`/`mode`/`resolve` en 0/8/16) modela
-   `openat2` y `XattrArgs` (16 bytes: `value`/`size`/`flags` en 0/8/12) la
-   familia `*xattrat`. También están `Itimerspec` (32 bytes), `Itimerval`
-   (32 bytes, dos `Timeval` en microsegundos para `getitimer`/`setitimer`),
-   `SigEvent` (64 bytes: valor/signo/notify/tid y relleno),
-   `SignalfdSiginfo` (128 bytes), `Fsid` (8 bytes) y `Statfs` (120 bytes), más
-   `UtsName` (390 bytes) y `Rlimit`.
-   `SockaddrNl` ocupa 12 bytes (familia 0, pad 2, pid 4, groups 8); en
-   `socket.rs`, `Ucred` ocupa 12 bytes (`pid`/`uid`/`gid` en 0/4/8) y `CmsgHdr`
-   16 bytes (`cmsg_len` en 0, `cmsg_level` en 8, `cmsg_type` en 12).
-4. **API nueva de montaje** en el módulo `mount`: `FSOPEN_CLOEXEC` y
-   `FSMOUNT_CLOEXEC` valen 1; `OPEN_TREE_CLONE = 1`, `OPEN_TREE_CLOEXEC =
-   0o2000000`, `AT_RECURSIVE = 0x8000`, `AT_SYMLINK_NOFOLLOW = 0x100` y
-   `AT_EMPTY_PATH = 0x1000`; `MOVE_MOUNT_F_EMPTY_PATH = 4`,
-   `MOVE_MOUNT_T_EMPTY_PATH = 0x40`, `MOVE_MOUNT_SET_GROUP = 0x100` y
-   `MOVE_MOUNT_BENEATH = 0x200`; `MOUNT_ATTR_RDONLY/NOSUID/NODEV/NOEXEC`
-   valen 1/2/4/8 y los bits de atime son distintos de los `MS_*` clásicos.
-   `MountAttr` replica `struct mount_attr` (32 bytes: `attr_set`/`attr_clr`/
-   `propagation`/`userns_fd` en 0/8/16/24). `fsconfig` sigue el enum Linux:
-   `SET_FLAG=0`, `SET_STRING=1`, `SET_BINARY=2`, `SET_PATH=3`,
-   `SET_PATH_EMPTY=4`, `SET_FD=5`, `CMD_CREATE=6`, `CMD_RECONFIGURE=7` y
-   `CMD_CREATE_EXCL=8`.
-5. **Números de syscall** en `syscall::nr`; el kernel devuelve `-ENOSYS` para
-   los no listados. `IOPRIO_SET=251` e `IOPRIO_GET=252` acompañan al módulo
-   `syscall::ioprio`, que codifica el word Linux `class << 13 | data`
-   (`CLASS_NONE`/`RT`/`BE`/`IDLE`, `NR_LEVELS=8`, `DATA_MASK=0x1fff`) con
-   `prio_value`/`prio_class`/`prio_data`; `nr` incluye `GETRUSAGE=98`,
-   `SETHOSTNAME=170`, `SETDOMAINNAME=171`, `NAME_TO_HANDLE_AT=303`,
-   `OPEN_BY_HANDLE_AT=304`, `BPF=321`, `COPY_FILE_RANGE=326`, `IOPERM=173`,
-   `TIMER_CREATE=222`..`TIMER_DELETE=226`, `GET_MEMPOLICY=239`, `OPEN_TREE=428`,
-   `MOVE_MOUNT=429`, `FSOPEN=430`, `FSCONFIG=431`, `FSMOUNT=432`, `FSPICK=433`,
-   `OPENAT2=437`, `MOUNT_SETATTR=442`, `QUOTACTL_FD=443`, `SETXATTRAT=463`, `GETXATTRAT=464`,
-   `LISTXATTRAT=465` y `REMOVEXATTRAT=466` (`MAX_NR=466`). `CloneFlags`
-   corrige `NEWUTS=0x04000000`, `NEWIPC=0x08000000` y añade `NEWTIME=0x80`.
-   `syscall::inotify` expone las máscaras y flags (`ONESHOT`,
-   `EXCL_UNLINK`, `MASK_ADD`/`MASK_CREATE`, `ONLYDIR`, `DONT_FOLLOW`,
-   `Q_OVERFLOW`, etc.) y `syscall::waitid` los selectores, opciones y
-   `CLD_*`.
-6. **Sin `unsafe`**: este crate no toca memoria; solo describe el contrato.
-7. **Módulos de contrato base**: `caps` fija `CAP_LAST_CAP=40`,
-   `CAP_*` (0..=40), `LINUX_CAPABILITY_VERSION_1 = 0x1998_0330`,
-   `LINUX_CAPABILITY_VERSION_2 = 0x2007_1026`,
-   `LINUX_CAPABILITY_VERSION_3 = 0x2008_0522`,
-   `capability_data_entries()` (1 entrada para v1, 2 para v2/v3),
-   `CapUserHeader` (8 bytes) y `CapUserData` (12 bytes); `signal` incluye
-   `SI_TIMER=-2` y el módulo `sigev` (`SIGNAL=0`, `NONE=1`, `THREAD=2`,
-   `THREAD_ID=4`); `statfs` fija las
-   magias (`TMPFS_MAGIC`, `PROC_SUPER_MAGIC`, `EXT4_SUPER_MAGIC`,
-   `SYSFS_MAGIC`, `V9FS_MAGIC`, `PIPEFS_MAGIC`, `SOCKFS_MAGIC`,
-   `ANON_INODE_FS_MAGIC`, ...) y el módulo `st` con los bits de `f_flags`;
-   `seccomp` modela `seccomp(2)` con `AUDIT_ARCH_X86_64`, `SECCOMP_*`,
-   `SockFilter` (8 bytes), `SockFprog` (16 bytes) y `SeccompData` (64 bytes).
-8. **Cuotas (`quota.rs`)**: constantes Linux `USRQUOTA`/`GRPQUOTA`/`PRJQUOTA`,
-   `MAXQUOTAS=3`, `SUBCMDMASK`/`SUBCMDSHIFT`, comandos `Q_SYNC`..`Q_GETNEXTQUOTA`,
-   `qcmd(cmd, type)` y `Dqblk` (`repr(C)`, 72 bytes con `dqb_valid` en el
-   offset 64). El kernel implementa `quotactl_fd` (443) con validación de fd y
-   tipo y `-ENOSYS` para filesystems sin soporte de cuota.
-9. **Identidad del kernel (`identity.rs`)**: `SYSNAME="Linux"` se mantiene para
-   la ABI de glibc/systemd/userland; el producto se publica como `PRODUCT =
-   "Kavrion"`, `PRODUCT_VERSION = "0.1.0"`, `RELEASE = "0.1.0-kavrion"`,
-   `VERSION = "#1 Kavrion 0.1.0"`, `MACHINE = "x86_64"` y `VERSION_LINE =
-   "Kavrion version 0.1.0-kavrion (Kavrion) #1 Kavrion 0.1.0"`. `OS_RELEASE`
-   copia `RELEASE` y `VERSION_SYSCTL` copia `VERSION`. `uname(2)` y
-   `/proc/sys/kernel/{ostype,osrelease,version}` consumen estas constantes;
-   `KERNEL_NAME`/`KERNEL_RELEASE` en `kernel` las toman de aquí. La versión
-   numérica `0.1.0` sigue disparando el Warning/taint old-kernel de systemd
-   (< 5.14), que es benigno y no rompe el arranque.
+1. **Errores neutrales propios (`error.rs`).** `KvError` es un enum
+   `repr(u16)` con 60 variantes y códigos estables `1..=60`; `ALL` conserva el
+   orden de códigos. `code()`, `name()` y `from_code()` son la superficie
+   estable. El valor crudo de error es
+   `as_status() = -(0x1000_0000 + code)`, un rango negativo propio de KNA-1
+   disjunto del espacio de errores de Linux; `from_status()` rechaza `0`,
+   valores positivos, `i64::MIN` y códigos desconocidos. `KvResult<T>` es el
+   resultado neutral del kernel.
+2. **Newtypes y layouts neutrales (`types.rs`, `time.rs`).** `Pid(i32)`,
+   `Uid(u32)`, `Gid(u32)`, `Mode(u32)`, `Dev(u64)`, `Ino(u64)`, `Off(i64)`,
+   `Size(usize)` y `ClockId(i32)` son `repr(transparent)` con `new`/`get`, e
+   impiden mezclar argumentos. `Timespec` es `repr(C)` de 16 bytes (`tv_sec` en
+   0, `tv_nsec` en 8) con `new`, `from_nanos` y `as_nanos`; `PeerCredentials`
+   es `repr(C)` de 12 bytes (`pid` en 0, `uid` en 4, `gid` en 8). Las
+   constantes `CLOCK_REALTIME=0`..`CLOCK_BOOTTIME=7`, `USEC_PER_SEC`,
+   `NSEC_PER_SEC` y `NSEC_PER_SEC_U64` viven en `types` y se reexportan desde
+   `time`. `seek` define `SET=0`, `CUR=1`, `END=2`; `SEEK_DATA`/`SEEK_HOLE`
+   están en `abi_linux::types::seek`. Todos los layouts POSIX/Linux de tiempo,
+   terminal, límites y señales (`Timeval`, `Itimerval`, `Itimerspec`,
+   `Termios`, `WinSize`, `Rlimit`, `SigEvent`, `SignalfdSiginfo`, `SockaddrIn`
+   y `UtsName`) viven en `repos/abi-linux/src/structs.rs`, no en este crate.
+3. **Flags como newtypes (`flags.rs`).** `OpenFlags` y `AccessMode` son
+   `repr(transparent)` con constantes asociadas, `empty`, `bits`, `contains`,
+   `union`, `intersection`, `BitOr`, `BitOrAssign` y `BitAnd`. Los bits son
+   opacos para el núcleo; cada personalidad traduce sus flags en la frontera.
+   `xattr` fija `CREATE=1`, `REPLACE=2`, `NAME_MAX=255`, `SIZE_MAX=65536` y
+   `LIST_MAX=65536`, con alias `XATTR_*` de compatibilidad de nombres.
+4. **Handles opacos y derechos (`handle.rs`).** Un `Handle(u64)` empaqueta
+   `generation << 32 | index` (`INDEX_BITS=32`), con `Handle::NULL`,
+   `new(index, generation)`, `raw`, `from_raw`, `index`, `generation` e
+   `is_null`. Son locales a la tabla de handles de cada proceso; no hay
+   descriptores ambientales ni espacio global. `Rights(u64)` define bits
+   explícitos y atenuables: `READ`, `WRITE`, `EXEC`, `MAP`, `SIGNAL`, `WAIT`,
+   `IOCTL`, `ADMIN`, `TRANSFER` y `ALL=0x1ff`; `attenuate` es intersección con
+   `ALL` y `is_subset_of` valida subconjuntos. `ObjectKind` (`repr(u16)`, 14
+   variantes, `Task=1`..`Endpoint=14`) identifica la clase de objeto.
+5. **Capacidades neutrales (`caps.rs`).** Números `0..=40` sin prefijo `CAP_`
+   (`CHOWN=0`..`CHECKPOINT_RESTORE=40`), `LAST_CAP=40`, `ALL=(1 << 41) - 1`,
+   `has(mask, cap)` y `attenuate(parent, requested)`. Son autoridad explícita y
+   atenuable del modelo de credenciales; la correspondencia con nombres de
+   otra ABI pertenece a la personalidad externa.
+6. **Montaje neutral (`mount.rs`).** Bits internos de atributos VFS:
+   `RDONLY=0x1`, `NOSUID=0x2`, `NODEV=0x4`, `NOEXEC=0x8`, `ATIME_MASK=0x70`,
+   `RELATIME=0`, `NOATIME=0x10`, `STRICTATIME=0x20`, `NODIRATIME=0x80`,
+   `IDMAP=0x100000` y `NOSYMFOLLOW=0x200000`. `SUPPORTED` incluye los atributos
+   entendidos por el VFS neutral y excluye `IDMAP` (reservado hasta que existan
+   user namespaces).
+7. **Identidad del producto (`identity.rs`).** Constantes generadas desde la
+   versión del paquete: `PRODUCT="Kavrion"`, `PRODUCT_VERSION="0.1.0"`,
+   `RELEASE="0.1.0-kavrion"`, `VERSION="#1 Kavrion 0.1.0"`,
+   `MACHINE="x86_64"`, `VERSION_LINE` para el informe de versión,
+   `OS_RELEASE=RELEASE` y `VERSION_SYSCTL=VERSION`. No hay `SYSNAME`: la
+   personalidad Linux añade `Linux` para su userland y conserva estas
+   constantes de producto.
+8. **Personalidades ABI (`abi.rs`).** `AbiId(u16)` con `UNKNOWN=0`,
+   `NATIVE=1` y `LINUX=2`, `new`/`get`/`is_known`. Los bits de capacidad
+   `ABI_CAP_*` son `NONE=0`, `NATIVE=1<<0`, `LINUX_COMPAT=1<<1`,
+   `HANDLE_TRANSFER=1<<2`, `COEXISTENT=1<<3`, agrupados en `ABI_CAPABILITIES`.
+   `AbiDescriptor` (`repr(C)`) declara `id`, versión del contrato
+   (`abi_major`/`abi_minor`), versión de la personalidad
+   (`runtime_major`/`runtime_minor`), `capabilities` y `name`.
+   `AbiDescriptor::NATIVE` usa `id=NATIVE`, contrato 1.0, runtime 1.0,
+   capacidades `NATIVE|HANDLE_TRANSFER|COEXISTENT` y nombre `kna-1`. El trait
+   `AbiPersonality: Send + Sync` expone `descriptor()`, `matches(id)` por
+   defecto, `dispatch(number, args) -> i64` y `error_value(KvError) -> i64`.
+   Varias personalidades pueden coexistir; cada tarea lleva su `AbiId` y las
+   personalidades no se llaman entre sí.
+9. **Tabla de syscalls KNA-1 (`syscall.rs`).** `KNA_VERSION_MAJOR=1` y
+   `KNA_VERSION_MINOR=0`. Números `nr`: `VERSION=0`..`TIMER_SET=25`,
+   `NEXT=26` (sin renumerar los grupos reservados originales). Entrada x86_64:
+   `syscall` con número en `rax`, argumentos en `rdi, rsi, rdx, r10, r8, r9` y
+   resultado en `rax`; aarch64 se reserva para más adelante. El retorno es
+   `i64`: no negativo es éxito y negativo es `KvError::as_status()`.
+   `feature` define `HANDLES`, `IPC`, `EVENT_QUEUE`, `HANDLE_FS`, `TIMERS`,
+   `ASYNC_SOCKETS` (reservado), `CONSOLE`, `TIME` y `VM` (bit 8); `KNA1`
+   agrupa todos menos `ASYNC_SOCKETS`. `FS_PATH_MAX=4096`, `FS_IO_MAX=64 KiB`
+   y `validate_open_flags` acotan el subconjunto neutral de `OpenFlags` para
+   `FS_OPEN`. `KnaVersion` (`repr(C)`, 16 bytes, `features` en offset 8)
+   declara 1.0, kernel 0.1 y `KNA1`; `SyscallRequest` (56 bytes) y `name`
+   completan el contrato. `TASK_SPAWN` queda reservado con `NotSupported`
+   documentado.
+10. **Memoria (`memory.rs`).** `VmProtection(u32)` con `NONE`, `READ`,
+    `WRITE`, `EXEC`; `validate()` rechaza bits desconocidos y la combinación
+    `WRITE|EXEC` para imponer W^X. `VmMapFlags(u32)` con `FIXED`, `SHARED`,
+    `RESERVE`, `GUARD`, `LAZY` y `ALL=0x1f`; `validate()` rechaza bits fuera de
+    `ALL`.
+11. **IPC (`ipc.rs`).** `MessageKind` (`Data=1`, `Request=2`, `Reply=3`,
+    `Control=4`); `MessageHeader` (`repr(C)`, 16 bytes) con `payload_len`,
+    `version=1`, `kind`, `flags=0`, `handle_count` y `reserved=0`; límites
+    `MAX_PAYLOAD=64 KiB` y `MAX_HANDLES=16` validados por `MessageHeader::data`.
+    `ChannelLimits` (`DEFAULT`: 64 mensajes, 256 KiB) y `ChannelFlags`
+    (`NONBLOCK`, `HANDLES`, `CLOSE`, `ALL=0x7`). `Message` agrupa cabecera,
+    `Vec<u8>` de payload y `Vec<Handle>`. `EventMask(u64)` define `READABLE`,
+    `WRITABLE`, `CLOSED`, `TIMER`, `CHILD_EXIT`, `NOTIFY` y `ALL=0x3f`;
+    `Deadline(u64)` usa nanosegundos monotónicos con `NONE=0` e
+    `IMMEDIATE=1`; `EventRecord` (`repr(C)`, 24 bytes) devuelve handle, eventos
+    y reservado.
+12. **FS neutral (`types.rs`, `syscall.rs`).** `FileKind` (`Unknown=0`..
+   `Socket=7`), `FileMetadata` (`repr(C)`, 112 bytes con `mode` de permisos,
+   `kind`, `version=1`, `reserved` y timestamps), `FsDirEntry` (`repr(C)`, 24
+   bytes: `ino`, `cookie`, `kind`, `name_len`, `reserved`) y `encode` LE; los
+   nombres UTF-8 siguen al header (máx. 255 bytes). `FS_OPEN` usa
+   `OpenFlags` neutrales validados; solo ficheros regulares y directorios.
+13. **Regla add-only y versionado.** Los números de syscall, códigos de error,
+    bits y layouts `repr(C)`/`repr(transparent)` son contrato versionado. Un
+    cambio incompatible no reutiliza un valor existente: se añade una llamada
+    en `nr::NEXT`, una variante al final de `KvError`, un bit nuevo o un tipo
+    nuevo, y se incrementa la versión KNA que corresponda. Los tests fijan
+    códigos, tamaños y offsets.
 
 ## 4. Interfaz pública
 
+La raíz reexporta los tipos principales; los módulos siguen siendo públicos:
+
 ```rust
-pub enum Errno { EPERM = 1, ENOENT = 2, /* ... */ }
-pub type Result<T> = core::result::Result<T, Errno>;
+pub use abi::{
+    ABI_CAPABILITIES, ABI_CAP_COEXISTENT, ABI_CAP_HANDLE_TRANSFER,
+    ABI_CAP_LINUX_COMPAT, ABI_CAP_NATIVE, AbiDescriptor, AbiId, AbiPersonality,
+};
+pub use error::{KvError, KvResult};
+pub use flags::{AccessMode, OpenFlags};
+pub use handle::{Handle, ObjectKind, Rights};
+pub use types::{
+    ClockId, Dev, FileKind, FileMetadata, FsDirEntry, Gid, Ino, Mode, Off,
+    PeerCredentials, Pid, Size, Timespec, Uid,
+};
 
-pub struct OpenFlags(pub u32);
-impl OpenFlags { pub const CREAT: Self; pub const CLOEXEC: Self; /* ... */ }
+pub enum KvError { NotPermitted = 1, PermissionDenied = 2, /* ... */ }
+impl KvError {
+    pub const STATUS_ERROR_BASE: i64 = 0x1000_0000;
+    pub const fn as_status(self) -> i64;
+    pub const fn from_status(status: i64) -> Option<Self>;
+}
 
-pub mod syscall { pub mod nr { pub const READ: u64 = 0; /* ... */ } }
+pub struct Handle(pub u64);
+impl Handle {
+    pub const NULL: Self;
+    pub const fn new(index: u32, generation: u32) -> Self;
+    pub const fn index(self) -> u32;
+    pub const fn generation(self) -> u32;
+}
 
-#[repr(C)] pub struct Ucred { pub pid: i32, pub uid: u32, pub gid: u32 }
-#[repr(C)] pub struct CmsgHdr { pub cmsg_len: usize, pub cmsg_level: i32, pub cmsg_type: i32 }
-#[repr(C)] pub struct Timespec { pub tv_sec: i64, pub tv_nsec: i64 }
-#[repr(C)] pub struct Stat { pub st_dev: u64, /* ... */ pub __unused: [i64; 3] }
+pub trait AbiPersonality: Send + Sync {
+    fn descriptor(&self) -> AbiDescriptor;
+    fn matches(&self, id: AbiId) -> bool;
+    fn dispatch(&self, number: u64, args: [u64; 6]) -> i64;
+    fn error_value(&self, error: KvError) -> i64;
+}
+
+pub mod syscall {
+    pub mod nr { pub const VERSION: u64 = 0; /* ... */ pub const NEXT: u64 = 26; }
+}
 ```
 
-## 5. Niveles cubiertos
+## 5. Cobertura del contrato
 
-| Nivel | Syscalls | Estado |
-|---|---|---|
-| L0 | base busybox | números definidos |
-| L1 | glibc/bash | números definidos |
-| L2 | pacman/red | mayoría definidos |
-| L3 | systemd | números clave definidos |
-| L4 | DRM/input | ioctls aparte (futuro `kernel-gfx`) |
+| Área | Estado en KNA-1.0 |
+|---|---|
+| Errores, tipos, flags, handles, derechos, capacidades, montaje e identidad | Definidos y testeados en host, incluidos `Timespec`/`PeerCredentials`, `FileMetadata`/`FsDirEntry`, `CLOCK_*`/`time` y `seek`; todos los layouts Linux (`Timeval`, `Rlimit`, `Termios`, `WinSize`, `Itimerval`, `Itimerspec`, `SigEvent`, `SignalfdSiginfo`, `SockaddrIn`, `UtsName`) viven en `abi-linux/src/structs.rs`. |
+| Personalidades y registro | `AbiId`, `AbiDescriptor`, `AbiPersonality` y descriptor `NATIVE` definidos; registro en la composición del kernel. |
+| Syscalls | Tabla 0..=25 y nombres estables definidos; el dispatcher nativo implementa `VERSION`, `TASK_SELF`, `YIELD`, `EXIT`, consola, tiempo, handles, canales, `EVENT_WAIT`, VM con W^X, FS por handles y timers; solo `TASK_SPAWN` queda reservado con `NotSupported`. |
+| Memoria e IPC | Contratos `VmProtection`, `VmMapFlags`, `MessageHeader`, `ChannelLimits`, `ChannelFlags`, `EventMask`, `Deadline` y `EventRecord` definidos. |
+| ABI Linux | Fuera de este crate: capa opcional `abi-linux`. |
 
 ## 6. Testing
 
-- `cargo test -p kernel-abi --offline` en host: 47 tests.
-- Tests de `size_of`, `align_of`, `offset_of`.
-- Reparto actual: `caps` 3, `errno` 2, `identity` 1, `types` 2, `flags` 4,
-  `mount` 5, `seccomp` 2, `signal` 2, `statfs` 2, `socket` 1, `structs` 18,
-  `syscall` 2 (números comunes y encoding `ioprio`), `time` 1.
-- En CI futuro: comparación con `statx`/`utsname` de Linux mediante un helper C
-  o valores canónicos.
+- `cargo test -p kavrion-abi --offline` en host: 33 tests.
+- Reparto: `abi` 2, `caps` 1, `error` 2, `flags` 2, `handle` 4, `identity` 1,
+  `ipc` 4, `memory` 3, `mount` 1, `syscall` 9, `types` 4, `time` 0,
+  `ipc_hub` 0 (sus pruebas viven en `ipc.rs`/`memory.rs`/`syscall.rs`).
+- Se comprueban unicidad y ida/vuelta de códigos de error, rango de estado
+  propio, transparencia de newtypes, layouts `Timespec`/`PeerCredentials`/
+  `FileMetadata`/`FsDirEntry`, constantes de reloj, `MessageHeader`/
+  `EventRecord`/`KnaVersion`/`SyscallRequest`, atenuación de derechos y
+  capacidades, cerradura de flags de mapa, W^X, contigüidad de números de
+  syscall y descriptor nativo.
+- Compilación bare-metal:
+  `cargo check -p kavrion-abi --target x86_64-unknown-none --offline`.
 
-## 7. Próximos pasos
+## 7. Fases y próximos pasos
 
-1. Añadir `Rusage`; `Statx` ya está completo a 256 bytes.
-2. Añadir `SigAction`, `SigSet` e `Itimerval`; `Rlimit` e `Itimerspec` ya
-   existen.
-3. Añadir flags `RESOLVE_*` de `openat2` en `flags.rs` (el número `OPENAT2`,
-   `OpenHow` y los números de la API de montaje ya están; el kernel acepta la
-   máscara `0x3f` y rechaza `BENEATH` e `IN_ROOT` simultáneos). Revisar
-   `EpollFlags`/`FutexFlags` al implementar cada syscall; `seccomp`, `inotify`,
-   `statfs` y `caps` ya tienen módulo.
-4. Generar un test de conformidad contra los headers de Linux.
-5. Versionar el crate (`kernel_abi_version`) expuesto en `/proc/version`.
-6. Estado del workspace que condiciona el contrato: F6 integra red TCP fiable,
-   DHCP con renovación/rebinding, ICMP `SOCK_DGRAM`/`SOCK_RAW` con
-   `ping_group_range`, netlink `ROUTE`, arranque e instalación. La identidad
-   Kavrion (`identity.rs`, con `SYSNAME=Linux`), el tiempo de arranque (~28 s
-   de pared) y `xinstall` quedaron cerrados el 2026-12-17, y el flujo instalado
-   se confirmó con la ISO online final del 2026-12-20. La ISO live aún usa el
-   kernel de compatibilidad Arch; ISO9660/SquashFS/loop para la live Kavrion
-   son el siguiente hito. Límites conocidos: DNS externo no verificable, errores
-   ICMP completos pendientes, LUKS/btrfs fuera del MVP, Warning/taint old-kernel
-   de systemd por versión numérica `0.1.0` y limitaciones de polkit/ACL de
-   journal.
+1. **Fase 1 (completada)**: contrato neutral KNA-1, errores propios, tipos,
+   flags, handles, capacidades, identidad, personalidades y registro en el
+   kernel.
+2. **Fase 2 (completada)**: servicios neutrales movidos a `repos/services`
+   (`kernel-services`, 705 tests) sobre `KvError`/`KvResult`, tipos neutrales y
+   hooks ABI neutrales; el dispatcher nativo KNA-1 cubre `VERSION`,
+   `TASK_SELF`, `YIELD`, `EXIT`, handles, canales, `EVENT_WAIT`, VM con W^X,
+   FS por handles y timers, y el default native-only de `kernel` ejecuta
+   `src/native.rs` (consola de línea en contexto kernel); solo `TASK_SPAWN`
+   queda reservado (`NotSupported`). `ASYNC_SOCKETS` queda reservado hasta que
+   exista su servicio.
+3. **Fase 3 (en curso)**: el dispatcher Linux vive en
+   `repos/abi-linux/src/dispatch/`, con `src/seccomp/`, `src/signal_frame.rs`,
+   `security_uapi/`, `linux_views/`, `user_runtime/` y feature
+   `kernel-adapter` (773 tests default = 50 contrato + 723 adaptador; 50
+   standalone). La uAPI Linux de red, DRM/input, proceso/exec, montajes,
+   consola, poll/select, SysV IPC y klog ya está movida; la deuda restante está
+   en superficies de protocolo/fallbacks mínimos (`kernel-net/src/netlink/
+   route.rs`, `kernel-fs/src/sysfs/fallback.rs` y `devfs/catalog.rs`, wrapper
+   `dynamic::plan_main` en services) y en `TASK_SPAWN`/servicios KNA nativos
+   completos.
+4. **Fase 4 (paquete base presente)**: `repos/abi-linux` incluye manifiesto
+   `abi-linux.toml` (schema 1, `default=false`) y `PKGBUILD` de
+   `kavrion-abi-linux`; el perfil Arch-compat activa la feature `abi-linux` y el
+   default native-only no la enlaza.
+
+Límites actuales: el dispatcher nativo cubre handles/canales/eventos/VM/FS
+básico/timers; `TASK_SPAWN` (loader nativo validado y bootstrap de handles) y
+`ASYNC_SOCKETS` quedan reservados con `NotSupported`; `VM_MAP` acepta solo
+mappings anónimos privados con `FIXED`/`LAZY` (rechaza `SHARED`/`RESERVE`/
+`GUARD` con `NotSupported`), `FS_*` solo ficheros regulares y directorios, y
+no hay conformidad binaria externa ni versión expuesta en `/proc`.

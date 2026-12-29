@@ -1,7 +1,7 @@
 [package]
-name = "kernel-abi"
+name = "kavrion-abi"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.100"
 license = "GPL-3.0-or-later OR LicenseRef-Kavrion-Commercial"
-description = "kernel Linux userspace ABI contract"
+description = "Kavrion Native ABI 1 (KNA-1) neutral contract: errors, types, handles and syscalls"
