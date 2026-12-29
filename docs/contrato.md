@@ -17,17 +17,17 @@ depende de Linux ni de ningún otro crate.
 | Módulo | Qué define |
 |---|---|
 | `error` | `KvError` (`repr(u16)`, 60 variantes con código 1..=60), `ALL`, `code`, `name`, `from_code`, `KvResult`; codificación de estado `as_status`/`from_status`/`is_success` en el rango negativo propio `-0x1000_0000 - code`, disjunto de los errores de Linux. |
-| `types` | Newtypes `Pid`/`Uid`/`Gid`/`Mode`/`Dev`/`Ino`/`Off`/`Size`/`ClockId`; `NSEC_PER_SEC`, `NSEC_PER_SEC_U64`, `USEC_PER_SEC`; `Timespec` (16 bytes), `Timeval` (16), `PeerCredentials` (12), `Rlimit` (16), `Termios` (36), `WinSize` (8), `Itimerval`/`Itimerspec` (32); `CLOCK_REALTIME=0`..`CLOCK_BOOTTIME=7`; módulo `seek` (`SET`, `CUR`, `END`, `DATA`, `HOLE`). `UtsName`, `SockaddrIn`, `SigEvent` y `SignalfdSiginfo` no están aquí: se movieron a `repos/abi-linux/src/structs.rs`. |
-| `time` | Reexporta `CLOCK_*`, `USEC_PER_SEC`, `NSEC_PER_SEC`, `NSEC_PER_SEC_U64`, `Timespec`, `Timeval`, `Itimerspec` e `Itimerval` desde `types`. |
+| `types` | Newtypes `Pid`/`Uid`/`Gid`/`Mode`/`Dev`/`Ino`/`Off`/`Size`/`ClockId`; `NSEC_PER_SEC`, `NSEC_PER_SEC_U64`, `USEC_PER_SEC`; `Timespec` (16 bytes), `PeerCredentials` (12), `FileKind`, `FileMetadata` (112 bytes), `FsDirEntry` (24 bytes), `FS_NAME_MAX=255`, `FILE_METADATA_VERSION=1`; `CLOCK_REALTIME=0`..`CLOCK_BOOTTIME=7`; módulo `seek`. Los layouts Linux (`UtsName`, `SockaddrIn`, `SigEvent`, `SignalfdSiginfo`) viven en `abi-linux`. |
+| `time` | Reexporta `CLOCK_*`, `USEC_PER_SEC`, `NSEC_PER_SEC`, `NSEC_PER_SEC_U64` y `Timespec` desde `types`. |
 | `flags` | `OpenFlags` (`RDONLY`, `WRONLY`, `RDWR`, `CREAT`, `EXCL`, `TRUNC`, `APPEND`, `NONBLOCK`, `DSYNC`, `DIRECT`, `DIRECTORY`, `NOFOLLOW`, `CLOEXEC`, `SYNC`, `PATH`, `TMPFILE`), `AccessMode` (`READ`, `WRITE`, `EXEC`, `F_OK`), módulo `xattr` (`CREATE`, `REPLACE`, `NAME_MAX`, `SIZE_MAX`, `LIST_MAX`) y alias `XATTR_*`. |
 | `caps` | Números neutrales de capacidad `0..=40` sin prefijo `CAP_` (`CHOWN`..`CHECKPOINT_RESTORE`), `LAST_CAP=40`, `ALL`, `has(mask, cap)` y `attenuate(parent, requested)`. |
 | `mount` | Bits neutrales de atributos de montaje: `RDONLY`, `NOSUID`, `NODEV`, `NOEXEC`, `ATIME_MASK`, `RELATIME`, `NOATIME`, `STRICTATIME`, `NODIRATIME`, `IDMAP`, `NOSYMFOLLOW` y `SUPPORTED` (excluye `IDMAP`). |
 | `identity` | Identidad del producto: `PRODUCT`, `PRODUCT_VERSION`, `RELEASE`, `VERSION`, `MACHINE`, `VERSION_LINE`, `OS_RELEASE`, `VERSION_SYSCTL`. No define `SYSNAME`; la capa Linux opcional añade el valor que requiere su userland. |
-| `handle` | `Handle(u64)` con índice de 32 bits y generación de 32 bits (`generation << 32 | index`), `Rights(u64)` con derechos explícitos y atenuables, y `ObjectKind` (`repr(u16)`, 14 clases). |
+| `handle` | `Handle(u64)` con índice de 32 bits y generación de 32 bits (`generation << 32 | index`), `Rights(u64)` con derechos explícitos y atenuables, `ObjectKind` (`repr(u16)`, 14 clases) y `HandleInfo` (24 bytes) para `HANDLE_INFO`. |
 | `abi` | `AbiId` (`UNKNOWN=0`, `NATIVE=1`, `LINUX=2`), bits `ABI_CAP_*` (`NONE`, `NATIVE`, `LINUX_COMPAT`, `HANDLE_TRANSFER`, `COEXISTENT`, `ABI_CAPABILITIES`), `AbiDescriptor`, `AbiDescriptor::NATIVE` y el trait `AbiPersonality`. |
-| `syscall` | Versión KNA-1 (`KNA_VERSION_MAJOR=1`, `KNA_VERSION_MINOR=0`), números `nr` de `VERSION=0` a `TIMER_SET=25` con `NEXT=26`, bits de característica `feature::*`, `KnaVersion`, `SyscallRequest` y `name(number)`. |
-| `memory` | `VmProtection` (`NONE`, `READ`, `WRITE`, `EXEC`) con validación W^X y `VmMapFlags` (`FIXED`, `SHARED`, `RESERVE`, `GUARD`, `LAZY`) con validación cerrada. |
-| `ipc` | `MessageKind`, `MessageHeader` (16 bytes), límites `MAX_PAYLOAD`/`MAX_HANDLES`, `ChannelLimits`, `ChannelFlags`, `Message`, `EventMask`, `Deadline` y `EventRecord` (24 bytes). |
+| `syscall` | Versión KNA-1 (`KNA_VERSION_MAJOR=1`, `KNA_VERSION_MINOR=0`), números `nr` de `VERSION=0` a `TIMER_SET=25` con `NEXT=26` y sus contratos de argumentos, bits de característica `feature::*` (implementados `HANDLES`, `IPC`, `EVENT_QUEUE`, `HANDLE_FS`, `TIMERS`, `VM` y `CONSOLE`/`TIME`; solo `ASYNC_SOCKETS` y `TASK_SPAWN` reservados), `FS_PATH_MAX`, `FS_IO_MAX`, `validate_open_flags`, `KnaVersion`, `SyscallRequest` y `name(number)`. El layout de entrada x86_64 es configurable en el core; el default neutral y el perfil Linux usan `rax`/`rdi,rsi,rdx,r10,r8,r9`/`rax`. |
+| `memory` | `VmProtection` (`NONE`, `READ`, `WRITE`, `EXEC`, `ALL`) con validación W^X y `contains`/`is_subset_of`; `VmMapFlags` (`FIXED`, `SHARED`, `RESERVE`, `GUARD`, `LAZY`, `ALL`) con subconjuntos `CREATE_ALLOWED`/`MAP_ALLOWED`; `VmMapRequest`, `validate_vm_range`, `VM_PAGE_SIZE=4096`, `MAX_VM_OBJECT_SIZE=256 MiB` y `MAX_VM_MAPPINGS=16`. |
+| `ipc` | `MessageKind`, `MessageHeader` (16 bytes), límites `MAX_PAYLOAD`/`MAX_HANDLES`, `ChannelLimits`, `ChannelFlags`, `Message`, `EventMask`, `Deadline`, `EventRecord` (24 bytes), colas acotadas del hub, `TimerSpec` (40 bytes), `TimerFlags`, `TIMER_SPEC_VERSION` y `ClosedTarget`. |
 
 La API reexportada desde la raíz del crate está documentada en
 [`tecnica.md`](tecnica.md) §4 y en [`estructura.md`](estructura.md) §2.
@@ -58,16 +58,17 @@ La API reexportada desde la raíz del crate está documentada en
 - `abi-linux`: personalidad opcional (`AbiId::LINUX`) con el contrato Linux
   x86_64 movido, la traducción `convert` entre `KvError` y su error Linux y el
   adaptador `LinuxPersonality`.
-- `kernel-services` (`repos/services`, 779 tests): servicios neutrales sobre
+- `kernel-services` (`repos/services`, 705 tests): servicios neutrales sobre
   `KvError`/`KvResult`, los tipos neutrales de este crate y hooks ABI
   neutrales; no depende de `abi-linux` ni `abi-native`.
 - Kernel: `repos/kernel/src/abi.rs` registra `NativePersonality` siempre y
   `LinuxPersonality` solo con la feature `abi-linux`; enruta según el `AbiId`
   de cada tarea. El default de `kernel` es native-only y sin la feature ejecuta
   `src/native.rs`; el perfil Arch-compat activa `abi-linux` explícitamente.
-  `kernel-user` usa `abi-linux` con `default-features = false` (solo contrato) e
-  `repos/abi-linux` incluye manifiesto `abi-linux.toml` y `PKGBUILD` de
-  `kavrion-abi-linux`.
+  `kernel-user` (`repos/user`) es ahora userland nativo KNA-1 sobre
+  `kavrion-abi`; el runtime Linux se movió a `abi_linux::user_runtime` (feature
+  `user-runtime` de `abi-linux`). `repos/abi-linux` incluye manifiesto
+  `abi-linux.toml` y `PKGBUILD` de `kavrion-abi-linux`.
 
 ## Referencias canónicas
 

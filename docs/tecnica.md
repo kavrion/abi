@@ -1,6 +1,6 @@
 # abi — documentación técnica
 
-**Versión:** 0.1 · **Estado:** contrato neutral KNA-1 de Fase 2/3; 22 tests de
+**Versión:** 0.1 · **Estado:** contrato neutral KNA-1 de Fase 2/3; 33 tests de
 host.
 
 ## 1. Propósito
@@ -21,7 +21,8 @@ primitivas neutrales.
 - Depende de: nada.
 - Lo consumen directamente: `abi-linux`, `abi-native`, `kernel`,
   `kernel-core`, `kernel-fs`, `kernel-net` y `kernel-services`. `kernel-user`
-  usa `abi-linux` con `default-features = false` (solo contrato).
+  es ahora userland nativo KNA-1 sobre `kavrion-abi`; el runtime Linux vive en
+  `abi_linux::user_runtime` (feature `user-runtime`).
 - `no_std` fuera de tests, `#![forbid(unsafe_code)]`, sin dependencias
   externas. `alloc` se usa para los vectores de `Message` y en tests.
 
@@ -40,15 +41,14 @@ primitivas neutrales.
    `Size(usize)` y `ClockId(i32)` son `repr(transparent)` con `new`/`get`, e
    impiden mezclar argumentos. `Timespec` es `repr(C)` de 16 bytes (`tv_sec` en
    0, `tv_nsec` en 8) con `new`, `from_nanos` y `as_nanos`; `PeerCredentials`
-   es `repr(C)` de 12 bytes (`pid` en 0, `uid` en 4, `gid` en 8). Comparte con
-   servicios y personalidades los layouts neutrales `Rlimit` (16), `Termios`
-   (36, `c_cc` en 17), `WinSize` (8), `Timeval` (16, `from_micros`) e
-   `Itimerval`/`Itimerspec` (32), las constantes `CLOCK_REALTIME=0`..
-   `CLOCK_BOOTTIME=7`, `USEC_PER_SEC`, `NSEC_PER_SEC`, `NSEC_PER_SEC_U64` y el
-   módulo `time` que las reexporta. `seek` define `SET=0`, `CUR=1`, `END=2`,
-   `DATA=3` y `HOLE=4`. Los layouts Linux `SigEvent` (64), `SignalfdSiginfo`
-   (128), `SockaddrIn` (16) y `UtsName` (390) viven en
-   `repos/abi-linux/src/structs.rs`, no en este crate.
+   es `repr(C)` de 12 bytes (`pid` en 0, `uid` en 4, `gid` en 8). Las
+   constantes `CLOCK_REALTIME=0`..`CLOCK_BOOTTIME=7`, `USEC_PER_SEC`,
+   `NSEC_PER_SEC` y `NSEC_PER_SEC_U64` viven en `types` y se reexportan desde
+   `time`. `seek` define `SET=0`, `CUR=1`, `END=2`; `SEEK_DATA`/`SEEK_HOLE`
+   están en `abi_linux::types::seek`. Todos los layouts POSIX/Linux de tiempo,
+   terminal, límites y señales (`Timeval`, `Itimerval`, `Itimerspec`,
+   `Termios`, `WinSize`, `Rlimit`, `SigEvent`, `SignalfdSiginfo`, `SockaddrIn`
+   y `UtsName`) viven en `repos/abi-linux/src/structs.rs`, no en este crate.
 3. **Flags como newtypes (`flags.rs`).** `OpenFlags` y `AccessMode` son
    `repr(transparent)` con constantes asociadas, `empty`, `bits`, `contains`,
    `union`, `intersection`, `BitOr`, `BitOrAssign` y `BitAnd`. Los bits son
@@ -96,23 +96,19 @@ primitivas neutrales.
    Varias personalidades pueden coexistir; cada tarea lleva su `AbiId` y las
    personalidades no se llaman entre sí.
 9. **Tabla de syscalls KNA-1 (`syscall.rs`).** `KNA_VERSION_MAJOR=1` y
-   `KNA_VERSION_MINOR=0`. Números `nr`: `VERSION=0`, `EXIT=1`, `YIELD=2`,
-   `TASK_SELF=3`, `TASK_SPAWN=4`, `HANDLE_CLOSE=5`, `HANDLE_DUP=6`,
-   `HANDLE_INFO=7`, `VM_CREATE=8`, `VM_MAP=9`, `VM_UNMAP=10`,
-   `VM_PROTECT=11`, `TIME_MONOTONIC=12`, `TIME_REALTIME=13`,
-   `CONSOLE_WRITE=14`, `CHANNEL_CREATE=15`, `CHANNEL_SEND=16`,
-   `CHANNEL_RECV=17`, `EVENT_WAIT=18`, `FS_OPEN=19`, `FS_READ=20`,
-   `FS_WRITE=21`, `FS_STAT=22`, `FS_READDIR=23`, `TIMER_CREATE=24`,
-   `TIMER_SET=25` y `NEXT=26`. Entrada x86_64: `syscall` con número en `rax`,
-   argumentos en `rdi, rsi, rdx, r10, r8, r9` y resultado en `rax`; aarch64 se
-   reserva para más adelante con `svc #0`, número en `x8`, argumentos en
-   `x0..x5` y resultado en `x0`. El retorno es `i64`: no negativo es éxito y
-   negativo es un estado `KvError::as_status()`. `feature` define `HANDLES`,
-   `IPC`, `EVENT_QUEUE`, `HANDLE_FS`, `TIMERS`, el bit reservado
-   `ASYNC_SOCKETS` y `KNA1` (los cinco primeros). `KnaVersion` (`repr(C)`,
-   16 bytes) coloca `features` en el offset 8; `CURRENT` declara 1.0, kernel
-   0.1 y `KNA1`. `SyscallRequest` (`repr(C)`, 56 bytes: `number` en 0, `args`
-   en 8) y `name(number)` completan el contrato.
+   `KNA_VERSION_MINOR=0`. Números `nr`: `VERSION=0`..`TIMER_SET=25`,
+   `NEXT=26` (sin renumerar los grupos reservados originales). Entrada x86_64:
+   `syscall` con número en `rax`, argumentos en `rdi, rsi, rdx, r10, r8, r9` y
+   resultado en `rax`; aarch64 se reserva para más adelante. El retorno es
+   `i64`: no negativo es éxito y negativo es `KvError::as_status()`.
+   `feature` define `HANDLES`, `IPC`, `EVENT_QUEUE`, `HANDLE_FS`, `TIMERS`,
+   `ASYNC_SOCKETS` (reservado), `CONSOLE`, `TIME` y `VM` (bit 8); `KNA1`
+   agrupa todos menos `ASYNC_SOCKETS`. `FS_PATH_MAX=4096`, `FS_IO_MAX=64 KiB`
+   y `validate_open_flags` acotan el subconjunto neutral de `OpenFlags` para
+   `FS_OPEN`. `KnaVersion` (`repr(C)`, 16 bytes, `features` en offset 8)
+   declara 1.0, kernel 0.1 y `KNA1`; `SyscallRequest` (56 bytes) y `name`
+   completan el contrato. `TASK_SPAWN` queda reservado con `NotSupported`
+   documentado.
 10. **Memoria (`memory.rs`).** `VmProtection(u32)` con `NONE`, `READ`,
     `WRITE`, `EXEC`; `validate()` rechaza bits desconocidos y la combinación
     `WRITE|EXEC` para imponer W^X. `VmMapFlags(u32)` con `FIXED`, `SHARED`,
@@ -129,7 +125,13 @@ primitivas neutrales.
     `Deadline(u64)` usa nanosegundos monotónicos con `NONE=0` e
     `IMMEDIATE=1`; `EventRecord` (`repr(C)`, 24 bytes) devuelve handle, eventos
     y reservado.
-12. **Regla add-only y versionado.** Los números de syscall, códigos de error,
+12. **FS neutral (`types.rs`, `syscall.rs`).** `FileKind` (`Unknown=0`..
+   `Socket=7`), `FileMetadata` (`repr(C)`, 112 bytes con `mode` de permisos,
+   `kind`, `version=1`, `reserved` y timestamps), `FsDirEntry` (`repr(C)`, 24
+   bytes: `ino`, `cookie`, `kind`, `name_len`, `reserved`) y `encode` LE; los
+   nombres UTF-8 siguen al header (máx. 255 bytes). `FS_OPEN` usa
+   `OpenFlags` neutrales validados; solo ficheros regulares y directorios.
+13. **Regla add-only y versionado.** Los números de syscall, códigos de error,
     bits y layouts `repr(C)`/`repr(transparent)` son contrato versionado. Un
     cambio incompatible no reutiliza un valor existente: se añade una llamada
     en `nr::NEXT`, una variante al final de `KvError`, un bit nuevo o un tipo
@@ -149,8 +151,8 @@ pub use error::{KvError, KvResult};
 pub use flags::{AccessMode, OpenFlags};
 pub use handle::{Handle, ObjectKind, Rights};
 pub use types::{
-    ClockId, Dev, Gid, Ino, Itimerspec, Itimerval, Mode, Off, PeerCredentials, Pid,
-    Rlimit, Size, Termios, Timespec, Uid, WinSize,
+    ClockId, Dev, FileKind, FileMetadata, FsDirEntry, Gid, Ino, Mode, Off,
+    PeerCredentials, Pid, Size, Timespec, Uid,
 };
 
 pub enum KvError { NotPermitted = 1, PermissionDenied = 2, /* ... */ }
@@ -184,25 +186,24 @@ pub mod syscall {
 
 | Área | Estado en KNA-1.0 |
 |---|---|
-| Errores, tipos, flags, handles, derechos, capacidades, montaje e identidad | Definidos y testeados en host, incluidos los layouts neutrales compartidos (`Rlimit`, `Termios`, `WinSize`, `Timeval`, `Itimerval`, `Itimerspec`) y `CLOCK_*`/`time`; los layouts Linux (`SigEvent`, `SignalfdSiginfo`, `SockaddrIn`, `UtsName`) viven en `abi-linux/src/structs.rs`. |
+| Errores, tipos, flags, handles, derechos, capacidades, montaje e identidad | Definidos y testeados en host, incluidos `Timespec`/`PeerCredentials`, `FileMetadata`/`FsDirEntry`, `CLOCK_*`/`time` y `seek`; todos los layouts Linux (`Timeval`, `Rlimit`, `Termios`, `WinSize`, `Itimerval`, `Itimerspec`, `SigEvent`, `SignalfdSiginfo`, `SockaddrIn`, `UtsName`) viven en `abi-linux/src/structs.rs`. |
 | Personalidades y registro | `AbiId`, `AbiDescriptor`, `AbiPersonality` y descriptor `NATIVE` definidos; registro en la composición del kernel. |
-| Syscalls | Tabla 0..=25 y nombres estables definidos; el dispatcher nativo del kernel implementa de momento `VERSION`, `TASK_SELF`, `YIELD` y `EXIT`. |
+| Syscalls | Tabla 0..=25 y nombres estables definidos; el dispatcher nativo implementa `VERSION`, `TASK_SELF`, `YIELD`, `EXIT`, consola, tiempo, handles, canales, `EVENT_WAIT`, VM con W^X, FS por handles y timers; solo `TASK_SPAWN` queda reservado con `NotSupported`. |
 | Memoria e IPC | Contratos `VmProtection`, `VmMapFlags`, `MessageHeader`, `ChannelLimits`, `ChannelFlags`, `EventMask`, `Deadline` y `EventRecord` definidos. |
 | ABI Linux | Fuera de este crate: capa opcional `abi-linux`. |
 
 ## 6. Testing
 
-- `cargo test -p kavrion-abi --offline` en host: 22 tests.
-- Reparto: `abi` 2, `caps` 1, `error` 2, `flags` 2, `handle` 3, `identity` 1,
-  `ipc` 2, `memory` 2, `mount` 1, `syscall` 3, `types` 3 (incluye
-  `neutral_struct_layouts_and_clock_constants`), `time` 0. `lib.rs` no tiene
-  tests propios.
+- `cargo test -p kavrion-abi --offline` en host: 33 tests.
+- Reparto: `abi` 2, `caps` 1, `error` 2, `flags` 2, `handle` 4, `identity` 1,
+  `ipc` 4, `memory` 3, `mount` 1, `syscall` 9, `types` 4, `time` 0,
+  `ipc_hub` 0 (sus pruebas viven en `ipc.rs`/`memory.rs`/`syscall.rs`).
 - Se comprueban unicidad y ida/vuelta de códigos de error, rango de estado
-  propio, transparencia de newtypes, layouts `Timespec`/`PeerCredentials`,
-  layouts neutrales (`Rlimit`/`Termios`/`WinSize`/`Timeval`/`Itimerval`/
-  `Itimerspec`) y constantes de reloj, `MessageHeader`/`EventRecord`/
-  `KnaVersion`/`SyscallRequest`, atenuación de derechos y capacidades, cerradura
-  de flags de mapa, W^X, contigüidad de números de syscall y descriptor nativo.
+  propio, transparencia de newtypes, layouts `Timespec`/`PeerCredentials`/
+  `FileMetadata`/`FsDirEntry`, constantes de reloj, `MessageHeader`/
+  `EventRecord`/`KnaVersion`/`SyscallRequest`, atenuación de derechos y
+  capacidades, cerradura de flags de mapa, W^X, contigüidad de números de
+  syscall y descriptor nativo.
 - Compilación bare-metal:
   `cargo check -p kavrion-abi --target x86_64-unknown-none --offline`.
 
@@ -212,26 +213,31 @@ pub mod syscall {
    flags, handles, capacidades, identidad, personalidades y registro en el
    kernel.
 2. **Fase 2 (completada)**: servicios neutrales movidos a `repos/services`
-   (`kernel-services`, 779 tests) sobre `KvError`/`KvResult`, tipos neutrales y
+   (`kernel-services`, 705 tests) sobre `KvError`/`KvResult`, tipos neutrales y
    hooks ABI neutrales; el dispatcher nativo KNA-1 cubre `VERSION`,
-   `TASK_SELF`, `YIELD` y `EXIT`, y el default native-only de `kernel` ejecuta
-   `src/native.rs` (consola de línea en contexto kernel). Las llamadas KNA-1 de
-   handles, VM, tiempo, consola, canales, eventos, FS y temporizadores se
-   conectan en fases posteriores; `ASYNC_SOCKETS` queda reservado hasta que
+   `TASK_SELF`, `YIELD`, `EXIT`, handles, canales, `EVENT_WAIT`, VM con W^X,
+   FS por handles y timers, y el default native-only de `kernel` ejecuta
+   `src/native.rs` (consola de línea en contexto kernel); solo `TASK_SPAWN`
+   queda reservado (`NotSupported`). `ASYNC_SOCKETS` queda reservado hasta que
    exista su servicio.
-3. **Fase 3 (en curso)**: completar la traducción de la capa Linux a las
-   primitivas neutrales en la frontera de syscall; el dispatcher Linux ya vive
-   en `repos/abi-linux/src/dispatch/` (62 archivos, feature `kernel-adapter`,
-   404 tests con adaptador; 49 standalone), con `src/seccomp/` y
-   `src/signal_frame.rs`. La deuda restante está en superficies de
-   servicio/protocolo (`/proc`, `/sys`, cgroup2, netlink, DRM/input/console,
-   loader ELF/auxv) y en los codecs wire 9P2002.L/netlink.
+3. **Fase 3 (en curso)**: el dispatcher Linux vive en
+   `repos/abi-linux/src/dispatch/`, con `src/seccomp/`, `src/signal_frame.rs`,
+   `security_uapi/`, `linux_views/`, `user_runtime/` y feature
+   `kernel-adapter` (773 tests default = 50 contrato + 723 adaptador; 50
+   standalone). La uAPI Linux de red, DRM/input, proceso/exec, montajes,
+   consola, poll/select, SysV IPC y klog ya está movida; la deuda restante está
+   en superficies de protocolo/fallbacks mínimos (`kernel-net/src/netlink/
+   route.rs`, `kernel-fs/src/sysfs/fallback.rs` y `devfs/catalog.rs`, wrapper
+   `dynamic::plan_main` en services) y en `TASK_SPAWN`/servicios KNA nativos
+   completos.
 4. **Fase 4 (paquete base presente)**: `repos/abi-linux` incluye manifiesto
    `abi-linux.toml` (schema 1, `default=false`) y `PKGBUILD` de
    `kavrion-abi-linux`; el perfil Arch-compat activa la feature `abi-linux` y el
    default native-only no la enlaza.
 
-Límites actuales: el dispatcher nativo del kernel es mínimo; no hay aún
-conformidad binaria externa de KNA-1 ni versión expuesta en `/proc`; la tabla
-de syscalls describe el contrato aunque varios servicios sigan devolviendo
-`KvError::NotSupported`.
+Límites actuales: el dispatcher nativo cubre handles/canales/eventos/VM/FS
+básico/timers; `TASK_SPAWN` (loader nativo validado y bootstrap de handles) y
+`ASYNC_SOCKETS` quedan reservados con `NotSupported`; `VM_MAP` acepta solo
+mappings anónimos privados con `FIXED`/`LAZY` (rechaza `SHARED`/`RESERVE`/
+`GUARD` con `NotSupported`), `FS_*` solo ficheros regulares y directorios, y
+no hay conformidad binaria externa ni versión expuesta en `/proc`.

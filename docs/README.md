@@ -40,7 +40,7 @@ archivos.
 | [`tecnica.md`](tecnica.md) | Decisiones de diseño, API pública, cobertura, testing y fases. | Para entender por qué un tipo o un error es así. | Implementador y reviewer. | §3 Decisiones, §4 Interfaz, §5 Cobertura, §6 Testing, §7 Fases |
 | [`estructura.md`](estructura.md) | Árbol de `src/`, responsabilidad por archivo, mapa de módulos, tests, dónde añadir código y límites. | Antes de crear un tipo, mover un módulo o revisar límites de dependencia. | Implementador e integrador. | §2 Responsabilidad, §4 Dónde añadir, §6 Qué no entra, §7 Límites |
 
-No hay carpeta `tests/`, `benches/` ni `examples/` en este repo. Los 22 tests
+No hay carpeta `tests/`, `benches/` ni `examples/` en este repo. Los 33 tests
 de host viven en `#[cfg(test)] mod tests` dentro de cada módulo de `src/`.
 
 ## Mapa orientado a tareas
@@ -65,21 +65,22 @@ de host viven en `#[cfg(test)] mod tests` dentro de cada módulo de `src/`.
 
 | Módulo | Archivo | Responsabilidad | API pública | Tests |
 |---|---|---|---|---:|
-| Raíz | [`../src/lib.rs`](../src/lib.rs) | Declara módulos y reexporta los tipos base. | Reexporta `KvError`, `KvResult`, `AbiId`, `AbiDescriptor`, `AbiPersonality`, `ABI_CAP_*`, `Handle`, `Rights`, `ObjectKind`, `OpenFlags`, `AccessMode`, escalares, `Timespec`, `PeerCredentials`, `Rlimit`, `Termios`, `WinSize`, `Itimerval`, `Itimerspec`. | 0 |
+| Raíz | [`../src/lib.rs`](../src/lib.rs) | Declara módulos y reexporta los tipos base. | Reexporta `KvError`, `KvResult`, `AbiId`, `AbiDescriptor`, `AbiPersonality`, `ABI_CAP_*`, `Handle`, `HandleInfo`, `Rights`, `ObjectKind`, `OpenFlags`, `AccessMode`, escalares, `Timespec`, `PeerCredentials`, `FileKind`, `FileMetadata`, `FsDirEntry`. | 0 |
 | `abi` | [`../src/abi.rs`](../src/abi.rs) | Personalidades, capacidad declarada, descriptor y trait adaptador. | `AbiId`, `ABI_CAP_*`, `AbiDescriptor::NATIVE`, `AbiPersonality`. | 2 |
 | `caps` | [`../src/caps.rs`](../src/caps.rs) | Capacidades neutrales y atenuación. | `LAST_CAP`, `CHOWN`..`CHECKPOINT_RESTORE`, `ALL`, `has`, `attenuate`. | 1 |
 | `error` | [`../src/error.rs`](../src/error.rs) | Errores propios y codificación de estado KNA-1. | `KvError` (60 variantes), `KvResult`, `as_status`, `from_status`, `is_success`. | 2 |
 | `flags` | [`../src/flags.rs`](../src/flags.rs) | Flags neutrales como newtypes. | `OpenFlags`, `AccessMode`, `xattr`, `XATTR_*`. | 2 |
-| `handle` | [`../src/handle.rs`](../src/handle.rs) | Handles opacos, derechos y clases de objeto. | `Handle`, `Rights`, `ObjectKind`, `INDEX_BITS`, `INDEX_MASK`. | 3 |
+| `handle` | [`../src/handle.rs`](../src/handle.rs) | Handles opacos, derechos, clases de objeto y `HandleInfo`. | `Handle`, `HandleInfo`, `Rights`, `ObjectKind`, `INDEX_BITS`, `INDEX_MASK`. | 4 |
 | `identity` | [`../src/identity.rs`](../src/identity.rs) | Identidad del producto y release. | `PRODUCT`, `PRODUCT_VERSION`, `RELEASE`, `VERSION`, `MACHINE`, `VERSION_LINE`, `OS_RELEASE`, `VERSION_SYSCTL`. | 1 |
-| `ipc` | [`../src/ipc.rs`](../src/ipc.rs) | Canales IPC, mensajes, handles transferidos y eventos con plazo. | `MessageKind`, `MessageHeader`, `ChannelLimits`, `ChannelFlags`, `Message`, `EventMask`, `Deadline`, `EventRecord`. | 2 |
-| `memory` | [`../src/memory.rs`](../src/memory.rs) | Protección W^X y flags de mapeo. | `VmProtection`, `VmMapFlags`. | 2 |
+| `ipc` | [`../src/ipc.rs`](../src/ipc.rs) | Canales IPC, mensajes, handles transferidos, eventos con plazo y contrato neutral de timers. | `MessageKind`, `MessageHeader`, `ChannelLimits`, `ChannelFlags`, `Message`, `EventMask`, `Deadline`, `EventRecord`, `TimerSpec`, `TimerFlags`, `TIMER_SPEC_VERSION`, `ClosedTarget`. | 4 |
+| `ipc_hub` | [`../src/ipc_hub.rs`](../src/ipc_hub.rs) | Máquina de estados acotada de handles (`Channel`, `VmObject`, `Mapping`, `File`, `Directory`, `Timer`), canales, timers y mappings VM KNA-1 (sin locks ni allocs) usada por el dispatcher nativo. | `IpcHub`, `FsHandle`, `ClosedTarget`, `HubMessage`, `MAX_HANDLES`, `MAX_CHANNELS`, `MAX_TIMERS`, `MAX_MAPPINGS`, `MAX_MESSAGES_PER_QUEUE`, `MAX_MESSAGE_BYTES`, `MAX_QUEUE_BYTES`. | 0 |
+| `memory` | [`../src/memory.rs`](../src/memory.rs) | Protección W^X, flags de mapeo, límites/validación VM y tabla acotada de mappings. | `VmProtection`, `VmMapFlags`, `VmMapRequest`, `validate_vm_range`, `VM_PAGE_SIZE`, `MAX_VM_OBJECT_SIZE`, `MAX_VM_MAPPINGS`. | 3 |
 | `mount` | [`../src/mount.rs`](../src/mount.rs) | Atributos neutrales de montaje. | `RDONLY`..`NOSYMFOLLOW`, `SUPPORTED`. | 1 |
-| `syscall` | [`../src/syscall.rs`](../src/syscall.rs) | Tabla y versión KNA-1. | `KNA_VERSION_*`, `nr` (`0..=25`, `NEXT=26`), `feature`, `KnaVersion`, `SyscallRequest`, `name`. | 3 |
-| `time` | [`../src/time.rs`](../src/time.rs) | Reexport de tipos y constantes de reloj neutrales. | `CLOCK_*`, `USEC_PER_SEC`, `NSEC_PER_SEC`, `NSEC_PER_SEC_U64`, `Timeval`, `Itimerval`, `Itimerspec`, `Timespec`. | 0 |
-| `types` | [`../src/types.rs`](../src/types.rs) | Escalares, tiempo, credenciales, layouts neutrales compartidos y `seek`. | `Pid`, `Uid`, `Gid`, `Mode`, `Dev`, `Ino`, `Off`, `Size`, `ClockId`, `Timespec`, `Timeval`, `PeerCredentials`, `Rlimit`, `Termios`, `WinSize`, `Itimerval`, `Itimerspec`, `CLOCK_*`, `USEC_PER_SEC`, `NSEC_PER_SEC_U64`, `seek`. | 3 |
+| `syscall` | [`../src/syscall.rs`](../src/syscall.rs) | Tabla, versión y validación de flags de apertura KNA-1. | `KNA_VERSION_*`, `nr` (`0..=25`, `NEXT=26`), `feature`, `KnaVersion`, `SyscallRequest`, `name`, `FS_PATH_MAX`, `FS_IO_MAX`, `validate_open_flags`. | 9 |
+| `time` | [`../src/time.rs`](../src/time.rs) | Reexport de constantes y tipos de reloj neutrales. | `CLOCK_*`, `USEC_PER_SEC`, `NSEC_PER_SEC`, `NSEC_PER_SEC_U64`, `Timespec`. | 0 |
+| `types` | [`../src/types.rs`](../src/types.rs) | Escalares, tiempo, credenciales, `seek` y metadata/dirents FS. | `Pid`, `Uid`, `Gid`, `Mode`, `Dev`, `Ino`, `Off`, `Size`, `ClockId`, `Timespec`, `PeerCredentials`, `FileKind`, `FileMetadata`, `FsDirEntry`, `CLOCK_*`, `seek::{SET,CUR,END}`. | 4 |
 
-Total: 22 tests de host. La tabla no repite el detalle de cada campo; para eso
+Total: 33 tests de host. La tabla no repite el detalle de cada campo; para eso
 está `tecnica.md` §3 y el propio código.
 
 ## Superficie pública y contratos estables
@@ -88,11 +89,12 @@ está `tecnica.md` §3 y el propio código.
   devuelve `-(0x1000_0000 + code)` y `from_status()` solo acepta ese rango
   negativo propio. `KvResult<T>` es `core::result::Result<T, KvError>`.
 - Los escalares de [`types.rs`](../src/types.rs) son `repr(transparent)` y los
-  structs de tiempo/credenciales/terminal/recursos son `repr(C)` con tamaño y
-  offsets fijados por tests (`Rlimit` 16, `Termios` 36 con `c_cc` en 17,
-  `WinSize` 8, `Timeval` 16, `Itimerval`/`Itimerspec` 32, `Timespec` 16,
-  `PeerCredentials` 12). `SigEvent` (64), `SignalfdSiginfo` (128), `SockaddrIn`
-  (16) y `UtsName` (390) viven en `repos/abi-linux/src/structs.rs`.
+  structs neutrales son `repr(C)` con tamaño y offsets fijados por tests
+  (`Timespec` 16, `PeerCredentials` 12, `FileMetadata` 112, `FsDirEntry` 24).
+  Todos los layouts Linux de tiempo, terminal, límites y señales (`Timeval`,
+  `Itimerval`, `Itimerspec`, `Termios`, `WinSize`, `Rlimit`, `SigEvent`,
+  `SignalfdSiginfo`, `SockaddrIn`, `UtsName`) viven en
+  `repos/abi-linux/src/structs.rs`.
 - Las constantes de reloj neutrales (`CLOCK_REALTIME=0`..`CLOCK_BOOTTIME=7`,
   `USEC_PER_SEC`, `NSEC_PER_SEC`, `NSEC_PER_SEC_U64`) viven en
   [`types.rs`](../src/types.rs) y se reexportan desde [`time.rs`](../src/time.rs);
@@ -139,7 +141,7 @@ assert_eq!(AbiDescriptor::NATIVE.name, "kna-1");
 
 | Tipo | Qué cubre | Comando |
 |---|---|---|
-| Host (22) | Códigos y rango de estado, newtypes y layouts `Timespec`/`PeerCredentials`, layouts neutrales (`Timeval`, `Rlimit`, `Termios`, `WinSize`, `Itimerval`/`Itimerspec`) y constantes `CLOCK_*`/`USEC_PER_SEC`, flags/xattr, handles/derechos/clases, capacidades, identidad, montaje, descriptor de personalidad, memoria W^X, IPC y tabla/versión de syscalls. Los layouts Linux (`SigEvent`, `SignalfdSiginfo`, `SockaddrIn`, `UtsName`) se testean en `abi-linux`. | `cargo test -p kavrion-abi --offline` |
+| Host (33) | Códigos y rango de estado, newtypes y layouts `Timespec`/`PeerCredentials`/`FileMetadata`/`FsDirEntry`, constantes `CLOCK_*`/`USEC_PER_SEC`, flags/xattr, handles/derechos/clases, capacidades, identidad, montaje, descriptor de personalidad, memoria W^X, IPC/timers y tabla/versión de syscalls. Los layouts Linux (`Timeval`, `Rlimit`, `Termios`, `WinSize`, `Itimerval`/`Itimerspec`, `SigEvent`, `SignalfdSiginfo`, `SockaddrIn`, `UtsName`) se testean en `abi-linux`. | `cargo test -p kavrion-abi --offline` |
 | Compilación bare-metal | Que el crate compila para el target del kernel sin `std`. | `cargo check -p kavrion-abi --target x86_64-unknown-none --offline` |
 | Lint | Ausencia de avisos en el crate y sus tests. | `cargo clippy -p kavrion-abi --all-targets --offline -- -D warnings` |
 | Integración externa | Registro de personalidades y despacho a través del kernel y los adaptadores. | Tests de `abi-native`, `abi-linux`, `kernel` y smokes de `repos/tests`. |
@@ -150,33 +152,41 @@ a través de `kernel` y de las personalidades.
 ## Límites, deuda y próximos pasos
 
 - Fase 1/2 cerradas en contrato y servicios: los servicios neutrales viven en
-  `repos/services` (`kernel-services`, 779 tests) y usan `KvError`/`KvResult`,
+  `repos/services` (`kernel-services`, 705 tests) y usan `KvError`/`KvResult`,
   los tipos neutrales de este crate y hooks ABI neutrales (`process::result`,
-  `process::policy`, señales, `waitid`/`wait4`, signalfd/inotify y cache
-  `CURRENT_ABI`). El dispatcher nativo KNA-1 del kernel solo implementa
-  `VERSION` (copia validada de `KnaVersion`), `TASK_SELF`, `YIELD` y `EXIT`, y
-  devuelve `KvError::NotSupported` para el resto de números declarados. Las
-  llamadas `TASK_SPAWN`, handles, VM, tiempo, consola, canales, eventos, FS y
-  timers se conectan en fases posteriores; el init nativo actual es una consola
-  de línea en contexto kernel.
-- `KnaVersion::CURRENT` declara los bits de característica de KNA-1.0;
-  `ASYNC_SOCKETS` está reservado y no forma parte de `feature::KNA1`.
+  `process::policy`, señales, `waitid`/`wait4`, signalfd/inotify, red, DRM/
+  input, terminal, poll/select, SysV IPC, klog, exec y cache `CURRENT_ABI`).
+  El dispatcher nativo KNA-1 del kernel implementa `VERSION`, `TASK_SELF`,
+  `YIELD`, `EXIT`, `CONSOLE_WRITE`, `TIME_*`, handles, canales, `EVENT_WAIT`,
+  VM con W^X, FS por handles sobre FDs internos y timers; solo `TASK_SPAWN`
+  queda reservado con `KvError::NotSupported` (falta loader nativo validado y
+  bootstrap de handles). El init nativo actual es una consola de línea en
+  contexto kernel.
+- `KnaVersion::CURRENT` declara KNA-1.0, kernel 0.1 y los bits `HANDLES`,
+  `IPC`, `EVENT_QUEUE`, `HANDLE_FS`, `TIMERS`, `VM`, `CONSOLE` y `TIME`;
+  `ASYNC_SOCKETS` y `TASK_SPAWN` quedan reservados y fuera de `feature::KNA1`.
 - La capa Linux no pertenece a este crate: `abi-linux` modela su contrato, la
   traducción de errores, el motor seccomp (`src/seccomp/`), el codec de frame de
-  señal (`signal_frame.rs`) y el dispatcher `dispatch/` (62 archivos, activado
-  por `kernel-adapter`; 404 tests con adaptador y 49 standalone). `UtsName`,
-  `SockaddrIn`, `SigEvent` y `SignalfdSiginfo` viven en
+  señal (`signal_frame.rs`), `security_uapi/`, `linux_entry.rs`, las vistas
+  Linux (`linux_views/`), el runtime Linux (`user_runtime/`) y el dispatcher
+  `dispatch/` (activado con el default: 773 tests = 50 de contrato + 723 de
+  adaptador, y 50 standalone). Todos los layouts POSIX/Linux (`Timeval`,
+  `Itimerval`, `Itimerspec`, `Termios`, `WinSize`, `Rlimit`, `UtsName`,
+  `SockaddrIn`, `SigEvent`, `SignalfdSiginfo`) viven en
   `repos/abi-linux/src/structs.rs`. El build por defecto de `kernel` es
   native-only (`default = ["abi-native"]`, sin `abi-linux`); el perfil
   Arch-compat activa la feature `abi-linux` y fija PID 1 a `AbiId::LINUX`. El
-  repo `repos/abi-linux` ya incluye manifiesto `abi-linux.toml` y `PKGBUILD` de
-  `kavrion-abi-linux`; `kernel-user` usa `default-features = false` (solo
-  contrato).
+  repo `repos/abi-linux` incluye manifiesto `abi-linux.toml`
+  (`contract_tests=50`, `adapter_tests=723`) y `PKGBUILD` de
+  `kavrion-abi-linux`; `kernel-user` es nativo KNA-1 sobre `kavrion-abi` y el
+  runtime Linux está en `abi_linux::user_runtime`.
 - No hay aún conformidad binaria externa de KNA-1 ni versión de contrato
   expuesta en `/proc`; la identidad visible sale de `identity.rs` y de la capa
   que la consuma. La deuda restante de neutralidad está en superficies de
-  servicio/protocolo (`/proc`, `/sys`, cgroup2, netlink, DRM/input/console,
-  loader ELF/auxv y codecs wire 9P/netlink), no en este contrato.
+  servicio/protocolo y fallbacks mínimos documentados en el workspace
+  (`kernel-net/src/netlink/route.rs`, `kernel-fs/src/sysfs/fallback.rs` y
+  `devfs/catalog.rs`, wrapper `dynamic::plan_main` en services), no en este
+  contrato.
 - Cualquier tipo nuevo que cruce la frontera necesita test de tamaño,
   alineación y offsets; no se acepta un layout sin comprobación.
 

@@ -126,6 +126,31 @@ impl core::ops::BitAnd for Rights {
     }
 }
 
+/// Copy-out description returned by `HANDLE_INFO`.
+///
+/// `kind` is the `ObjectKind` discriminant of the referenced object and
+/// `rights` is the effective rights set carried by the queried handle.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HandleInfo {
+    pub handle: Handle,
+    pub kind: u16,
+    pub reserved: u16,
+    pub rights: Rights,
+}
+
+impl HandleInfo {
+    /// Build a description for `handle`.
+    pub const fn new(handle: Handle, kind: ObjectKind, rights: Rights) -> Self {
+        Self {
+            handle,
+            kind: kind as u16,
+            reserved: 0,
+            rights,
+        }
+    }
+}
+
 /// Kind of object referenced by a handle.
 #[repr(u16)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -171,6 +196,20 @@ mod tests {
         assert!(child.is_subset_of(parent));
         assert!(!Rights::ALL.is_subset_of(parent));
         assert_eq!(Rights::ALL.bits(), 0x1ff);
+    }
+
+    #[test]
+    fn handle_info_layout() {
+        let handle = Handle::new(3, 7);
+        let info = HandleInfo::new(handle, ObjectKind::Channel, Rights::READ | Rights::WRITE);
+        assert_eq!(core::mem::size_of::<HandleInfo>(), 24);
+        assert_eq!(core::mem::offset_of!(HandleInfo, handle), 0);
+        assert_eq!(core::mem::offset_of!(HandleInfo, kind), 8);
+        assert_eq!(core::mem::offset_of!(HandleInfo, reserved), 10);
+        assert_eq!(core::mem::offset_of!(HandleInfo, rights), 16);
+        assert_eq!(info.kind, ObjectKind::Channel as u16);
+        assert_eq!(info.reserved, 0);
+        assert_eq!(info.rights, Rights::READ | Rights::WRITE);
     }
 
     #[test]

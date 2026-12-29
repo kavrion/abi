@@ -9,7 +9,7 @@ source scripts/env.sh
 cargo test -p kavrion-abi --offline
 ```
 
-La suite de host suma **22 tests**. El paquete se llama `kavrion-abi` y se
+La suite de host suma **33 tests**. El paquete se llama `kavrion-abi` y se
 importa como `kavrion_abi`; el directorio del repositorio es `repos/abi`.
 
 Comprobaciones adicionales:

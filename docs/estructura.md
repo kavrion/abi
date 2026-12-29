@@ -29,6 +29,7 @@ repos/abi/
     ├── handle.rs
     ├── identity.rs
     ├── ipc.rs
+    ├── ipc_hub.rs
     ├── memory.rs
     ├── mount.rs
     ├── syscall.rs
@@ -43,7 +44,7 @@ dentro de cada módulo en `#[cfg(test)] mod tests`.
 
 | Archivo | Líneas | Responsabilidad | API principal |
 |---|---:|---|---|
-| `lib.rs` | 50 | Declara módulos, aplica `no_std` fuera de tests y `#![forbid(unsafe_code)]`, y reexporta los tipos base. | Reexporta `AbiId`, `AbiDescriptor`, `AbiPersonality`, `ABI_CAP_*`, `KvError`, `KvResult`, `OpenFlags`, `AccessMode`, `Handle`, `Rights`, `ObjectKind`, `Pid`, `Uid`, `Gid`, `Mode`, `Dev`, `Ino`, `Off`, `Size`, `ClockId`, `Timespec`, `PeerCredentials`, `Rlimit`, `Termios`, `WinSize`, `Itimerval`, `Itimerspec`. |
+| `lib.rs` | 50 | Declara módulos, aplica `no_std` fuera de tests y `#![forbid(unsafe_code)]`, y reexporta los tipos base. | Reexporta `AbiId`, `AbiDescriptor`, `AbiPersonality`, `ABI_CAP_*`, `KvError`, `KvResult`, `OpenFlags`, `AccessMode`, `Handle`, `HandleInfo`, `Rights`, `ObjectKind`, `Pid`, `Uid`, `Gid`, `Mode`, `Dev`, `Ino`, `Off`, `Size`, `ClockId`, `Timespec`, `PeerCredentials`, `FileKind`, `FileMetadata`, `FsDirEntry`. |
 | `abi.rs` | 132 | Identificadores de personalidad, bits de capacidad, descriptor y trait de adaptador. | `AbiId` (`UNKNOWN`, `NATIVE`, `LINUX`), `ABI_CAP_*`, `ABI_CAPABILITIES`, `AbiDescriptor::NATIVE`, `AbiPersonality`. |
 | `caps.rs` | 120 | Números neutrales de capacidades, máscara completa y atenuación. | `LAST_CAP`, `CHOWN`..`CHECKPOINT_RESTORE`, `ALL`, `has`, `attenuate`. |
 | `error.rs` | 175 | Errores semánticos del núcleo y codificación de estado KNA-1. | `KvError` (60 variantes), `ALL`, `code`, `name`, `from_code`, `STATUS_ERROR_BASE`, `as_status`, `from_status`, `is_success`, `KvResult`. |
@@ -51,15 +52,18 @@ dentro de cada módulo en `#[cfg(test)] mod tests`.
 | `handle.rs` | 198 | Handles opacos de 64 bits, derechos explícitos y clases de objeto. | `Handle`, `INDEX_BITS`, `INDEX_MASK`, `Rights`, `ObjectKind`. |
 | `identity.rs` | 44 | Identidad visible del producto y release Kavrion. | `PRODUCT`, `PRODUCT_VERSION`, `RELEASE`, `VERSION`, `MACHINE`, `VERSION_LINE`, `OS_RELEASE`, `VERSION_SYSCTL`. |
 | `ipc.rs` | 187 | Contratos de canales IPC, mensajes, transferencia de handles y esperas con plazo. | `MessageKind`, `MessageHeader`, `ChannelLimits`, `ChannelFlags`, `Message`, `EventMask`, `Deadline`, `EventRecord`. |
-| `memory.rs` | 96 | Protección de memoria con W^X y flags de mapeo KNA-1. | `VmProtection`, `VmMapFlags`. |
+| `ipc_hub.rs` | 762 | Tabla acotada de handles/canales/timers/mappings VM y eventos de disponibilidad para el dispatcher KNA-1 (sin locks ni allocs). | `IpcHub`, `FsHandle`, `HubMessage`, `ClosedTarget`, `MAX_HANDLES`, `MAX_CHANNELS`, `MAX_TIMERS`, `MAX_MAPPINGS`. |
+| `memory.rs` | 464 | Protección W^X, flags de mapeo, validación VM y tabla acotada de mappings. | `VmProtection`, `VmMapFlags`, `VmMapRequest`, `validate_vm_range`, `VM_PAGE_SIZE`, `MAX_VM_OBJECT_SIZE`. |
 | `mount.rs` | 43 | Bits neutrales de atributos de montaje del VFS. | `RDONLY`, `NOSUID`, `NODEV`, `NOEXEC`, `ATIME_MASK`, `RELATIME`, `NOATIME`, `STRICTATIME`, `NODIRATIME`, `IDMAP`, `NOSYMFOLLOW`, `SUPPORTED`. |
-| `syscall.rs` | 186 | Versión KNA-1, números y nombres de syscalls, bits de característica y layouts de petición/versión. | `KNA_VERSION_MAJOR`, `KNA_VERSION_MINOR`, `nr::*` (`0..=25`, `NEXT=26`), `feature::*`, `KnaVersion`, `SyscallRequest`, `name`. |
-| `time.rs` | 10 | Reexport de tipos y constantes de reloj neutrales de `types` (sin lógica propia). | `CLOCK_*`, `USEC_PER_SEC`, `NSEC_PER_SEC`, `NSEC_PER_SEC_U64`, `Timespec`, `Timeval`, `Itimerspec`, `Itimerval`. |
-| `types.rs` | 269 | Newtypes escalares, layouts neutrales de tiempo/terminal/recursos, credenciales entre pares, constantes de reloj y `seek`. | `Pid`, `Uid`, `Gid`, `Mode`, `Dev`, `Ino`, `Off`, `Size`, `ClockId`, `NSEC_PER_SEC`, `NSEC_PER_SEC_U64`, `USEC_PER_SEC`, `CLOCK_*`, `Timespec`, `Timeval`, `PeerCredentials`, `Rlimit`, `Termios`, `WinSize`, `Itimerval`, `Itimerspec`, `seek::*`. |
+| `syscall.rs` | 532 | Versión KNA-1, números/nombres de syscalls, bits de característica, layouts y validación de flags FS. | `KNA_VERSION_MAJOR`, `KNA_VERSION_MINOR`, `nr::*` (`0..=25`, `NEXT=26`), `feature::*`, `KnaVersion`, `SyscallRequest`, `name`, `FS_PATH_MAX`, `FS_IO_MAX`, `validate_open_flags`. |
+| `time.rs` | 10 | Reexport de constantes y tipos de reloj neutrales de `types` (sin lógica propia). | `CLOCK_*`, `USEC_PER_SEC`, `NSEC_PER_SEC`, `NSEC_PER_SEC_U64`, `Timespec`. |
+| `types.rs` | 319 | Newtypes escalares, tiempo, credenciales, `seek` y metadata/dirents FS neutrales. | `Pid`, `Uid`, `Gid`, `Mode`, `Dev`, `Ino`, `Off`, `Size`, `ClockId`, `Timespec`, `PeerCredentials`, `FileKind`, `FileMetadata`, `FsDirEntry`, `seek::{SET,CUR,END}`. |
 
-Total de `src/`: 1644 líneas. Los structs `SigEvent`, `SignalfdSiginfo`,
-`SockaddrIn` y `UtsName` no están en este crate: viven en
-`repos/abi-linux/src/structs.rs`.
+Total de `src/`: ~1680 líneas. Todos los layouts Linux/POSIX de tiempo,
+terminal, límites y señales (`Timeval`, `Itimerval`, `Itimerspec`, `Termios`,
+`WinSize`, `Rlimit`, `SigEvent`, `SignalfdSiginfo`, `SockaddrIn` y `UtsName`)
+viven en `repos/abi-linux/src/structs.rs`; `SEEK_DATA`/`SEEK_HOLE` viven en
+`abi_linux::types::seek`.
 
 ## 3. Mapa de módulos
 
@@ -143,16 +147,17 @@ ruta.
 | `caps` | 1 | Máscara `ALL`, `has` y atenuación. |
 | `error` | 2 | Códigos únicos, ida/vuelta por código y estado, rango negativo propio y rechazo de valores no válidos. |
 | `flags` | 2 | Unión/intersección/`contains` y límites de xattr. |
-| `handle` | 3 | Empaquetado índice/generación, atenuación de derechos y clases de objeto únicas. |
+| `ipc_hub` | 0 | Máquina de estados acotada de handles/canales/timers/mappings usada por el dispatcher nativo; sus pruebas viven en `ipc.rs`/`memory.rs`/`syscall.rs`. |
+| `handle` | 4 | Empaquetado índice/generación, atenuación de derechos, clases de objeto únicas y `HandleInfo`. |
 | `identity` | 1 | Identidad Kavrion, release y líneas de versión. |
-| `ipc` | 2 | Layout y límites de `MessageHeader`; `EventMask`, `ChannelFlags`, `EventRecord` y `Deadline`. |
-| `memory` | 2 | Rechazo W^X y cerradura de `VmMapFlags`. |
+| `ipc` | 4 | Layout y límites de `MessageHeader`, `EventMask`/`ChannelFlags`/`EventRecord`/`Deadline` y contrato `TimerSpec`. |
+| `memory` | 3 | Rechazo W^X, cerradura de `VmMapFlags` y validación/configuración VM. |
 | `mount` | 1 | Bits de atime acotados, `RELATIME=0` y `SUPPORTED` sin `IDMAP`. |
-| `syscall` | 3 | Números contiguos y con nombre, contrato de versión y layout de `SyscallRequest`. |
-| `types` | 3 | Newtypes transparentes, layouts de `Timespec`/`PeerCredentials`, layouts neutrales (`Rlimit`, `Termios`, `WinSize`, `Timeval`, `Itimerval`, `Itimerspec`) y constantes `CLOCK_*`/`USEC_PER_SEC`. Los layouts Linux de `SigEvent`/`SignalfdSiginfo`/`SockaddrIn`/`UtsName` se testean en `abi-linux`. |
+| `syscall` | 9 | Números contiguos y con nombre, contrato de versión, layout de `SyscallRequest`, validación FS y features. |
+| `types` | 4 | Newtypes transparentes, layouts de `Timespec`/`PeerCredentials`/`FileMetadata`/`FsDirEntry`/`FileKind` y constantes `CLOCK_*`/`USEC_PER_SEC`. Los layouts Linux (`Timeval`, `Rlimit`, `Termios`, `WinSize`, `Itimerval`/`Itimerspec`, `SigEvent`, `SignalfdSiginfo`, `SockaddrIn`, `UtsName`) se testean en `abi-linux`. |
 | `time` | 0 | Solo reexporta tipos/constantes de `types`. |
 | `lib` | 0 | Solo reexporta. |
-| **Total** | **22** | |
+| **Total** | **33** | |
 
 Comandos:
 

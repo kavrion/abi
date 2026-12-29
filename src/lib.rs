@@ -31,6 +31,7 @@ pub mod flags;
 pub mod handle;
 pub mod identity;
 pub mod ipc;
+pub mod ipc_hub;
 pub mod memory;
 pub mod mount;
 pub mod syscall;
@@ -43,8 +44,8 @@ pub use abi::{
 };
 pub use error::{KvError, KvResult};
 pub use flags::{AccessMode, OpenFlags};
-pub use handle::{Handle, ObjectKind, Rights};
+pub use handle::{Handle, HandleInfo, ObjectKind, Rights};
 pub use types::{
-    ClockId, Dev, Gid, Ino, Itimerspec, Itimerval, Mode, Off, PeerCredentials, Pid, Rlimit, Size,
-    Termios, Timespec, Uid, WinSize,
+    ClockId, Dev, FileKind, FileMetadata, FsDirEntry, Gid, Ino, Mode, Off, PeerCredentials, Pid,
+    Size, Timespec, Uid,
 };

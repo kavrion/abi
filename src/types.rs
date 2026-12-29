@@ -4,6 +4,8 @@
 //! layouts are architecture-independent (fixed-width fields); x86_64 and
 //! aarch64 share the same KNA-1 contract.
 
+use crate::{KvError, KvResult};
+
 /// Process identifier.
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -140,82 +142,109 @@ pub const CLOCK_REALTIME_COARSE: i32 = 5;
 pub const CLOCK_MONOTONIC_COARSE: i32 = 6;
 pub const CLOCK_BOOTTIME: i32 = 7;
 
-/// Timestamp with microsecond precision.
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Timeval {
-    pub tv_sec: i64,
-    pub tv_usec: i64,
-}
-
-impl Timeval {
-    pub const ZERO: Self = Self {
-        tv_sec: 0,
-        tv_usec: 0,
-    };
-
-    pub const fn from_micros(micros: i64) -> Self {
-        Self {
-            tv_sec: micros.div_euclid(USEC_PER_SEC),
-            tv_usec: micros.rem_euclid(USEC_PER_SEC),
-        }
-    }
-}
-
-/// Resource limit pair.
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Rlimit {
-    pub rlim_cur: u64,
-    pub rlim_max: u64,
-}
-
-/// Terminal attributes exchanged by the terminal ioctl service.
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[allow(non_snake_case)]
-pub struct Termios {
-    pub c_iflag: u32,
-    pub c_oflag: u32,
-    pub c_cflag: u32,
-    pub c_lflag: u32,
-    pub c_line: u8,
-    pub c_cc: [u8; 19],
-}
-
-/// Terminal window size.
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct WinSize {
-    pub ws_row: u16,
-    pub ws_col: u16,
-    pub ws_xpixel: u16,
-    pub ws_ypixel: u16,
-}
-
-/// `struct itimerval` for interval timers (seconds and microseconds).
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Itimerval {
-    pub it_interval: Timeval,
-    pub it_value: Timeval,
-}
-
-/// Timer specification for POSIX timers and timerfd (seconds and nanoseconds).
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Itimerspec {
-    pub it_interval: Timespec,
-    pub it_value: Timespec,
-}
-
 /// Seek reference points shared by the VFS and native file handles.
 pub mod seek {
     pub const SET: i32 = 0;
     pub const CUR: i32 = 1;
     pub const END: i32 = 2;
-    pub const DATA: i32 = 3;
-    pub const HOLE: i32 = 4;
+}
+
+/// File kind reported by `FS_STAT` and `FS_READDIR`.
+#[repr(u16)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum FileKind {
+    /// Unrecognized or missing file type.
+    #[default]
+    Unknown = 0,
+    /// Regular file.
+    File = 1,
+    /// Directory.
+    Directory = 2,
+    /// Symbolic link.
+    Symlink = 3,
+    /// Character device.
+    CharDevice = 4,
+    /// Block device.
+    BlockDevice = 5,
+    /// Named pipe.
+    Fifo = 6,
+    /// Socket node.
+    Socket = 7,
+}
+
+/// Current version of [`FileMetadata`].
+pub const FILE_METADATA_VERSION: u16 = 1;
+
+/// Neutral file metadata returned by `FS_STAT`.
+///
+/// `mode` carries only the low permission bits (0o7777); the file type is
+/// reported separately through `kind`. Timestamps use independent neutral
+/// seconds/nanoseconds values.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FileMetadata {
+    pub dev: u64,
+    pub rdev: u64,
+    pub ino: u64,
+    pub size: u64,
+    pub blocks: u64,
+    pub mode: u32,
+    pub uid: u32,
+    pub gid: u32,
+    pub nlink: u32,
+    pub kind: FileKind,
+    pub version: u16,
+    pub reserved: u32,
+    pub atime: Timespec,
+    pub mtime: Timespec,
+    pub ctime: Timespec,
+}
+
+/// Maximum file-name length accepted in a directory entry record.
+pub const FS_NAME_MAX: usize = 255;
+
+/// Size of the fixed [`FsDirEntry`] header that precedes the name bytes.
+pub const FS_DIRENTRY_HEADER_SIZE: usize = 24;
+
+/// Fixed header of one `FS_READDIR` record.
+///
+/// The UTF-8 name bytes follow the header, `name_len` bytes long, with no
+/// trailing NUL or padding required. `cookie` is the cursor value for the next
+/// entry.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FsDirEntry {
+    pub ino: u64,
+    pub cookie: u64,
+    pub kind: FileKind,
+    pub name_len: u16,
+    pub reserved: u32,
+}
+
+impl FsDirEntry {
+    /// Build a directory entry header.
+    pub const fn new(ino: u64, cookie: u64, kind: FileKind, name_len: u16) -> Self {
+        Self {
+            ino,
+            cookie,
+            kind,
+            name_len,
+            reserved: 0,
+        }
+    }
+
+    /// Encode the header in little-endian order into `out`.
+    pub fn encode(self, out: &mut [u8]) -> KvResult<usize> {
+        if out.len() < FS_DIRENTRY_HEADER_SIZE {
+            return Err(KvError::RangeError);
+        }
+        out[0..8].copy_from_slice(&self.ino.to_le_bytes());
+        out[8..16].copy_from_slice(&self.cookie.to_le_bytes());
+        out[16..18].copy_from_slice(&(self.kind as u16).to_le_bytes());
+        out[18..20].copy_from_slice(&self.name_len.to_le_bytes());
+        out[20..24].copy_from_slice(&self.reserved.to_le_bytes());
+        Ok(FS_DIRENTRY_HEADER_SIZE)
+    }
 }
 
 #[cfg(test)]
@@ -248,22 +277,43 @@ mod tests {
     }
 
     #[test]
-    fn neutral_struct_layouts_and_clock_constants() {
-        use core::mem::{align_of, offset_of, size_of};
-
+    fn neutral_clock_constants() {
         assert_eq!(USEC_PER_SEC, 1_000_000);
         assert_eq!(CLOCK_REALTIME, 0);
         assert_eq!(CLOCK_MONOTONIC, 1);
         assert_eq!(CLOCK_BOOTTIME, 7);
-        assert_eq!(size_of::<Timeval>(), 16);
-        assert_eq!(offset_of!(Timeval, tv_usec), 8);
-        assert_eq!(Timeval::from_micros(1_500_001).tv_sec, 1);
-        assert_eq!(size_of::<Rlimit>(), 16);
-        assert_eq!(size_of::<Termios>(), 36);
-        assert_eq!(align_of::<Termios>(), 4);
-        assert_eq!(offset_of!(Termios, c_cc), 17);
-        assert_eq!(size_of::<WinSize>(), 8);
-        assert_eq!(size_of::<Itimerval>(), 32);
-        assert_eq!(size_of::<Itimerspec>(), 32);
+    }
+
+    #[test]
+    fn file_metadata_and_dirent_layouts() {
+        assert_eq!(size_of::<FileKind>(), 2);
+        assert_eq!(FileKind::Unknown as u16, 0);
+        assert_eq!(FileKind::Socket as u16, 7);
+        assert_eq!(size_of::<FileMetadata>(), 112);
+        assert_eq!(core::mem::offset_of!(FileMetadata, dev), 0);
+        assert_eq!(core::mem::offset_of!(FileMetadata, blocks), 32);
+        assert_eq!(core::mem::offset_of!(FileMetadata, mode), 40);
+        assert_eq!(core::mem::offset_of!(FileMetadata, nlink), 52);
+        assert_eq!(core::mem::offset_of!(FileMetadata, kind), 56);
+        assert_eq!(core::mem::offset_of!(FileMetadata, version), 58);
+        assert_eq!(core::mem::offset_of!(FileMetadata, reserved), 60);
+        assert_eq!(core::mem::offset_of!(FileMetadata, atime), 64);
+        assert_eq!(core::mem::offset_of!(FileMetadata, mtime), 80);
+        assert_eq!(core::mem::offset_of!(FileMetadata, ctime), 96);
+        assert_eq!(size_of::<FsDirEntry>(), FS_DIRENTRY_HEADER_SIZE);
+        assert_eq!(core::mem::offset_of!(FsDirEntry, ino), 0);
+        assert_eq!(core::mem::offset_of!(FsDirEntry, cookie), 8);
+        assert_eq!(core::mem::offset_of!(FsDirEntry, kind), 16);
+        assert_eq!(core::mem::offset_of!(FsDirEntry, name_len), 18);
+        assert_eq!(core::mem::offset_of!(FsDirEntry, reserved), 20);
+        let entry = FsDirEntry::new(0x1122_3344_5566_7788, 9, FileKind::File, 3);
+        let mut bytes = [0u8; FS_DIRENTRY_HEADER_SIZE];
+        assert_eq!(entry.encode(&mut bytes), Ok(FS_DIRENTRY_HEADER_SIZE));
+        assert_eq!(&bytes[0..8], &0x1122_3344_5566_7788u64.to_le_bytes());
+        assert_eq!(&bytes[8..16], &9u64.to_le_bytes());
+        assert_eq!(&bytes[16..18], &1u16.to_le_bytes());
+        assert_eq!(&bytes[18..20], &3u16.to_le_bytes());
+        assert_eq!(&bytes[20..24], &[0, 0, 0, 0]);
+        assert_eq!(entry.encode(&mut bytes[..23]), Err(KvError::RangeError));
     }
 }
