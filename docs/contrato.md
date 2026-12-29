@@ -56,11 +56,15 @@ La API reexportada desde la raíz del crate está documentada en
 - `abi-native`: personalidad por defecto (`AbiId::NATIVE`) y adaptador directo
   al dispatcher KNA-1; solo depende de `kavrion-abi`.
 - `abi-linux`: personalidad opcional (`AbiId::LINUX`) con el contrato Linux
-  x86_64 movido, la traducción `convert` entre `KvError` y su error Linux y el
-  adaptador `LinuxPersonality`.
-- `kernel-services` (`repos/services`, 705 tests): servicios neutrales sobre
-  `KvError`/`KvResult`, los tipos neutrales de este crate y hooks ABI
-  neutrales; no depende de `abi-linux` ni `abi-native`.
+  x86_64 movido, la traducción `convert` entre `KvError` y su error Linux, el
+  adaptador `LinuxPersonality`, el dispatcher `dispatch/` y las políticas/codecs
+  Linux extraídos (prioridad CFS, ELF64, `F_SEAL_*`, montaje/VFS, DRM
+  master/auth, rtnetlink, uevent, device numbers, credenciales, wait status,
+  eventfd, namespaces, `BLK*`, `pending_address_writer`, input/firmware).
+- `kernel-services` (`repos/services`, 703 tests): servicios neutrales sobre
+  `KvError`/`KvResult`, los tipos neutrales de este crate y hooks ABI neutrales
+  (sin uAPI/tablas Linux ni `AllowUser` por defecto en core); no depende de
+  `abi-linux` ni `abi-native`.
 - Kernel: `repos/kernel/src/abi.rs` registra `NativePersonality` siempre y
   `LinuxPersonality` solo con la feature `abi-linux`; enruta según el `AbiId`
   de cada tarea. El default de `kernel` es native-only y sin la feature ejecuta

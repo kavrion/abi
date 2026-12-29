@@ -43,29 +43,42 @@ congelado como base del resto de capas.
 - Suite de host: **33 tests**, todos en `#[cfg(test)] mod tests` dentro de `src/`
   (incluye layouts de `Timespec`/`PeerCredentials`/`FileMetadata`/`FsDirEntry` y
   `TimerSpec`, máquinas de estados VM/timers/handles FS y validación de flags).
+- Validación local del workspace (2026-12-29): **3067 tests** passed / 0 failed
+  / 1 ignored; `fmt --check`, clippy workspace all-targets, bare-metal
+  default/`abi-linux` y UEFI `--features uefi,abi-linux` OK; builds native-only y
+  UEFI release OK; `cargo tree -p kernel` default sin `abi-linux`; tests de
+  packaging y gate de `repos/tests/userland/build.sh` (default rc=2; explícito
+  `KAVRION_ABI=linux` OK) correctos; sin QEMU/libvirt/E2E/ISO/`xtask image`/
+  `mkxiso`/`xpm`/`xpkg`/`xpm-aur`.
 
 ## Relación con el kernel y las personalidades
 
 - `repos/abi-native` implementa `AbiPersonality` para `AbiId::NATIVE` y
   depende solo de `kavrion-abi`.
-- `repos/services` (`kernel-services`, 705 tests) concentra los servicios
+- `repos/services` (`kernel-services`, 703 tests) concentra los servicios
   neutrales (procesos, fd, VFS, consola, red, DRM, input, almacenamiento,
   drivers, `user_mem`, `console_io`, `timer`, `poll_support`, `select`,
   `sysvipc`, `init`, hooks ABI neutrales, APIs neutrales de red/terminal/
   poll/exec y cache `CURRENT_ABI`) sobre `KvError`/`KvResult` y los tipos
   neutrales de este crate; no depende de `abi-linux` ni `abi-native`, y su
-  feature `test-support` expone helpers de prueba.
-- `repos/abi-linux` (`abi-linux`, 773 tests default = 50 contrato + 723
+  feature `test-support` expone helpers de prueba. Tras el corte de
+  extracción/neutralización de 2026-12-29 no conserva semántica/uAPI/tablas
+  Linux de red, DRM/input, proceso/exec/señales, montajes, vistas, consola,
+  poll/select, SysV IPC ni klog; expone hooks/APIs neutrales para que
+  `abi-linux` instale sus políticas.
+- `repos/abi-linux` (`abi-linux`, 811 tests default = 50 contrato + 761
   adaptador y 50 standalone) es la capa Linux opcional: depende de
   `kavrion-abi`, aporta `AbiId::LINUX`, el contrato Linux movido (todos los
   layouts POSIX/Linux en `structs.rs`), `convert`, el motor seccomp
   (`repos/abi-linux/src/seccomp/`), el codec de frame de señal
   (`repos/abi-linux/src/signal_frame.rs`), `security_uapi/`, `linux_entry.rs`,
   `linux_views/`, `user_runtime/` (feature
-  `user-runtime`) y el dispatcher `dispatch/` (uAPI de red/netlink, DRM/input,
-  proceso/exec, montajes, consola, poll/select, SysV IPC y klog, feature
+  `user-runtime`) y el dispatcher `dispatch/` (uAPI y políticas de red/netlink/
+  rtnetlink, DRM/input/device policy, proceso/exec/prioridad CFS/credenciales/
+  wait status, montajes/VFS/F_SEAL/device numbers/tmpfs `mode=1777`, consola,
+  poll/select, SysV IPC, eventfd, namespaces, `BLK*`, `uevent` y klog, feature
   `kernel-adapter`). El repo incluye manifiesto `abi-linux.toml`
-  (`contract_tests=50`, `adapter_tests=723`) y `PKGBUILD` de
+  (`contract_tests=50`, `adapter_tests=761`) y `PKGBUILD` de
   `kavrion-abi-linux`. `repos/user` (`kernel-user`, 22 tests) es userland nativo
   KNA-1 sobre `kavrion-abi`; el runtime Linux se movió a
   `abi_linux::user_runtime`.
@@ -90,7 +103,7 @@ congelado como base del resto de capas.
    flags, handles, capacidades, identidad, personalidades y registro del kernel.
    Cerrada en contrato y tests de host.
 2. **Fase 2 (completada)**: servicios neutrales movidos a `repos/services`
-   (`kernel-services`, 705 tests) sobre `KvError`/`KvResult`, tipos neutrales y
+   (`kernel-services`, 703 tests) sobre `KvError`/`KvResult`, tipos neutrales y
    hooks ABI neutrales; `abi-linux` contiene el dispatcher `dispatch/` con
    feature `kernel-adapter`, `seccomp/`, `signal_frame.rs`, `security_uapi/`,
    `linux_views/` y `user_runtime/`, y `kernel` tiene perfil default
@@ -100,17 +113,27 @@ congelado como base del resto de capas.
    VM shared/reserve/guard/parcial, wait queues).
 3. **Fase 3 — traducción Linux completa (en curso)**: `abi-linux` traduce flags,
    estructuras, capacidades, errores, seccomp, frames de señal, file caps,
-   vistas `/proc`/`/sys`/cgroup2/`/dev`/`/dev/pts`/`kmsg` y uAPI de red/DRM/
-   input/montajes/consola/poll/SysV/klog a las primitivas neutrales; la deuda
-   restante está en el inventario neutral de `repos/net/src/netlink/route.rs`,
-   el codec rtnetlink en `repos/abi-linux/src/dispatch/net/`, fallbacks mínimos
-   en `repos/fs` y wrappers/comentarios neutros.
+   vistas `/proc`/`/sys`/cgroup2/`/dev`/`/dev/pts`/`kmsg`, uAPI de red/DRM/
+   input/montajes/consola/poll/SysV/klog y las políticas/codecs extraídos en el
+   corte de 2026-12-29; `kernel-core` usa `Strict` por defecto y `AllowUser`
+   solo lo instala `abi-linux/src/linux_entry.rs`. La deuda restante acotada
+   está en servicios (modelo POSIX de sesión/tty/fork, DAC chmod/chown en
+   `services/src/vfs/permissions.rs:197-245`, nombres de opciones tmpfs en
+   `services/src/fd/mount.rs:291-333`, rutas/sysfs DRM, `ping_group_range` en
+   `services/src/net/icmp_socket.rs:10-75`, comentarios UTS y catálogo devfs de
+   test-support) y en `kernel-fs` (tabla 9P2000.L en `ninep/wire.rs` y
+   comentarios de vistas). No quedan wrapper `dynamic::plan_main` ni catálogos
+   Linux en `repos/fs` (fallbacks neutrales vacíos en `sysfs/fallback.rs` y
+   `devfs/catalog.rs`) ni tablas rtnetlink en `repos/net` (modelo neutral en
+   `network`/`netlink::route`; mapeos en
+   `abi-linux/src/dispatch/net/netlink/route/linux.rs` y codecs en
+   `route/{wire,route_wire}.rs`).
 4. **Fase 4 — empaquetado modular y cierre**: el manifiesto
-   `abi-linux.toml` (schema 1, `default=false`) y `PKGBUILD` de
-   `kavrion-abi-linux` ya existen; el perfil Arch-compat activa la feature
-   `abi-linux` y el default native-only no la enlaza. Quedan firma del
-   adaptador, sincronizar el bloque de conformidad del manifiesto y activación
-   modular completa. El repositorio es `repos/abi` y el package `kavrion-abi`.
+   `abi-linux.toml` (schema 1, `default=false`, `contract_tests=50`,
+   `adapter_tests=761`) y `PKGBUILD` de `kavrion-abi-linux` ya existen; el
+   perfil Arch-compat activa la feature `abi-linux` y el default native-only no
+   la enlaza. Quedan firma del adaptador y activación modular completa. El
+   repositorio es `repos/abi` y el package `kavrion-abi`.
 
 ## Límites y deuda
 
@@ -134,17 +157,32 @@ congelado como base del resto de capas.
   activación modular completa quedan pendientes.
 - `kernel-services` ya no conserva semántica Linux de red, DRM/input, proceso/
   exec/señales/file caps, montajes, vistas, consola, poll/select, SysV IPC ni
-  klog; la uAPI y sus tablas están en `abi-linux`. Deuda residual honesta:
-  inventario neutral en `repos/net/src/netlink/route.rs` y codec rtnetlink en
-  `repos/abi-linux/src/dispatch/net/`; fallbacks mínimos en
-  `repos/fs/src/sysfs/fallback.rs` y `repos/fs/src/devfs/catalog.rs`;
-  comentarios en `repos/services/src/fd/mount.rs`; wrapper
-  `dynamic::plan_main(&Elf64Header)`/`ElfError` en
-  `repos/services/src/dynamic/mod.rs`; default `AllowUser` en
-  `repos/core/src/policy.rs`; reloj/timers KNA con polling/yield;
-  `kavrion-abi` aún conserva `Timespec`, escalares y
-  `CLOCK_*`. Los servidores/servicios KNA-1 nativos completos, el userland
-  ring3 nativo y ARM/microkernel son trabajo posterior.
+  klog; la uAPI, políticas, codecs y tablas están en `abi-linux`. Deuda
+  residual honesta: modelo POSIX de sesión/tty/fork en
+  `repos/services/src/process/{session,tty,fork,limits}.rs`, DAC chmod/chown en
+  `repos/services/src/vfs/permissions.rs:197-245`, nombres de opciones tmpfs en
+  `repos/services/src/fd/mount.rs:291-333`, rutas de nodo y sysfs DRM en
+  `repos/services/src/drm/{mod.rs,sysfs_hooks.rs}`, `ping_group_range` en
+  `repos/services/src/net/icmp_socket.rs:10-75`, comentarios `CLONE_NEWUTS` en
+  `repos/services/src/process/uts.rs` y catálogo devfs de test-support en
+  `repos/services/src/vfs/state/test_support.rs`; en `repos/fs`,
+  `ninep/wire.rs:5` mantiene el codec de errores 9P2000.L y quedan comentarios
+  de vistas (`lib.rs:22`, `sysfs/input.rs`, `sysfs/net.rs`,
+  `drm_connectors.rs`, `fd/ops/meta.rs:398`). No hay `AllowUser` por defecto en
+  `repos/core/src/policy.rs` (`Strict`; `AllowUser` solo lo instala
+  `abi-linux/src/linux_entry.rs`), ni wrapper `dynamic::plan_main`, ni
+  catálogos Linux en `repos/fs` (`sysfs/fallback.rs` y `devfs/catalog.rs` son
+  neutrales vacíos), ni tablas numéricas/wire rtnetlink en `repos/net` (modelo
+  neutral en `network`/`netlink::route`; mapeos en
+  `repos/abi-linux/src/dispatch/net/netlink/route/linux.rs` y codecs en
+  `route/{wire,route_wire}.rs`; `services/src/net/route.rs` convierte
+  semánticamente). Los fixtures Linux están en `repos/tests/userland/linux/` y
+  `build.sh` está gateado por defecto (rc=2; explícito `KAVRION_ABI=linux`).
+  `kavrion-abi` conserva `Timespec`, escalares y `CLOCK_*`. La firma
+  (`signed=false`), `TASK_SPAWN` reservado, timers KNA con polling/yield, los
+  servidores/servicios KNA-1 nativos completos, el userland ring3 nativo,
+  ARM/microkernel, el release firmado y el hardware físico son trabajo
+  posterior.
 - La identidad visible sale de `identity` y de la capa que la consuma; la
   identidad de la vista `/proc` (incluido `ostype`) la instala
   `abi-linux/src/linux_views/` con `ProcIdentity`/`set_proc_identity`
