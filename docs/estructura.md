@@ -64,8 +64,8 @@ terminal, límites y señales (`Timeval`, `Itimerval`, `Itimerspec`, `Termios`,
 `WinSize`, `Rlimit`, `SigEvent`, `SignalfdSiginfo`, `SockaddrIn` y `UtsName`)
 viven en `repos/abi-linux/src/structs.rs`; `SEEK_DATA`/`SEEK_HOLE` viven en
 `abi_linux::types::seek`. Tras el corte de extracción/neutralización de
-2026-12-29, `kernel-services` (703 tests) expone hooks/APIs neutrales y
-`abi-linux` (811 tests default = 50 contrato + 761 adaptador) concentra la
+2026-12-29, `kernel-services` (773 tests) expone hooks/APIs neutrales y
+`abi-linux` (880 tests default = 60 contrato + 820 adaptador) concentra la
 uAPI/políticas/codecs Linux; `kernel-core` usa `Strict` por defecto,
 `AllowUser` solo lo instala `abi-linux/src/linux_entry.rs`, no hay wrapper
 `dynamic::plan_main`, los fallbacks de `sysfs/fallback.rs` y
@@ -76,7 +76,7 @@ neutral en `network`/`netlink::route`, mapeos en
 (`wire_error`/`map_wire_error`) vive en `repos/fs/src/ninep/wire.rs`. La deuda
 residual honesta está en servicios (sesión/tty/fork POSIX, DAC chmod/chown en
 `services/src/vfs/permissions.rs:197-245`, opciones tmpfs en
-`services/src/fd/mount.rs:291-333`, rutas/sysfs DRM, `ping_group_range` en
+`services/src/fd/mount.rs:291-333`, rutas/sysfs DRM, `ping_group_range` movido a `abi-linux`; antes en
 `services/src/net/icmp_socket.rs:10-75`, comentarios UTS y catálogo devfs de
 test-support) y en `kernel-fs` (comentarios de vistas), no en este contrato.
 

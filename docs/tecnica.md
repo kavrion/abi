@@ -1,6 +1,6 @@
 # abi — documentación técnica
 
-**Versión:** 0.1 · **Estado:** contrato neutral KNA-1 de Fase 2/3; 33 tests de
+**Versión:** 0.1 · **Estado:** contrato neutral KNA-1 de Fase 2/3; 37 tests de
 host.
 
 ## 1. Propósito
@@ -194,7 +194,7 @@ pub mod syscall {
 
 ## 6. Testing
 
-- `cargo test -p kavrion-abi --offline` en host: 33 tests.
+- `cargo test -p kavrion-abi --offline` en host: 37 tests.
 - Reparto: `abi` 2, `caps` 1, `error` 2, `flags` 2, `handle` 4, `identity` 1,
   `ipc` 4, `memory` 3, `mount` 1, `syscall` 9, `types` 4, `time` 0,
   `ipc_hub` 0 (sus pruebas viven en `ipc.rs`/`memory.rs`/`syscall.rs`).
@@ -213,7 +213,7 @@ pub mod syscall {
    flags, handles, capacidades, identidad, personalidades y registro en el
    kernel.
 2. **Fase 2 (completada)**: servicios neutrales movidos a `repos/services`
-   (`kernel-services`, 703 tests) sobre `KvError`/`KvResult`, tipos neutrales y
+   (`kernel-services`, 773 tests) sobre `KvError`/`KvResult`, tipos neutrales y
    hooks ABI neutrales; el dispatcher nativo KNA-1 cubre `VERSION`,
    `TASK_SELF`, `YIELD`, `EXIT`, handles, canales, `EVENT_WAIT`, VM con W^X,
    FS por handles y timers, y el default native-only de `kernel` ejecuta
@@ -224,8 +224,7 @@ pub mod syscall {
    `repos/abi-linux/src/dispatch/`, con `repos/abi-linux/src/seccomp/`,
    `repos/abi-linux/src/signal_frame.rs`, `security_uapi/`, `linux_views/`,
    `user_runtime/` y feature
-   `kernel-adapter` (811 tests default = 50 contrato + 761 adaptador; 50
-   standalone). La uAPI/política Linux de red/rtnetlink, DRM/input, proceso/exec/
+   `kernel-adapter` (880 tests default = 60 contrato + 820 adaptador; 60 standalone). La uAPI/política Linux de red/rtnetlink, DRM/input, proceso/exec/
    prioridad CFS/credenciales, montajes/VFS/`F_SEAL_*`/device numbers/tmpfs
    `mode=1777`, consola, poll/select, SysV IPC, eventfd, namespaces, `BLK*`,
    `uevent` y klog ya está movida; `kernel-core` usa `Strict` por defecto y
@@ -239,14 +238,14 @@ pub mod syscall {
    semánticamente). La deuda restante honesta está en servicios (sesión/tty/fork
    POSIX, DAC chmod/chown en `services/src/vfs/permissions.rs:197-245`, nombres
    de opciones tmpfs en `services/src/fd/mount.rs:291-333`, rutas/sysfs DRM,
-   `ping_group_range` en `services/src/net/icmp_socket.rs:10-75`, comentarios UTS
+   `ping_group_range` movido a `abi-linux/src/dispatch/net/ping_group_range.rs`, comentarios UTS
    y catálogo devfs de test-support), en `kernel-fs` (`ninep/wire.rs:5` y
    comentarios de vistas) y en `TASK_SPAWN`/servicios KNA nativos completos,
    timers KNA con polling/yield, userland ring3, ARM/microkernel y release
    firmado/hardware.
 4. **Fase 4 (paquete base presente)**: `repos/abi-linux` incluye manifiesto
-   `abi-linux.toml` (schema 1, `default=false`, `contract_tests=50`,
-   `adapter_tests=761`) y `PKGBUILD` de `kavrion-abi-linux`; el perfil
+   `abi-linux.toml` (schema 1, `default=false`, `contract_tests=60`,
+   `adapter_tests=820`) y `PKGBUILD` de `kavrion-abi-linux`; el perfil
    Arch-compat activa la feature `abi-linux` y el default native-only no la
    enlaza.
 

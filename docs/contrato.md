@@ -61,7 +61,7 @@ La API reexportada desde la raíz del crate está documentada en
   Linux extraídos (prioridad CFS, ELF64, `F_SEAL_*`, montaje/VFS, DRM
   master/auth, rtnetlink, uevent, device numbers, credenciales, wait status,
   eventfd, namespaces, `BLK*`, `pending_address_writer`, input/firmware).
-- `kernel-services` (`repos/services`, 703 tests): servicios neutrales sobre
+- `kernel-services` (`repos/services`, 773 tests): servicios neutrales sobre
   `KvError`/`KvResult`, los tipos neutrales de este crate y hooks ABI neutrales
   (sin uAPI/tablas Linux ni `AllowUser` por defecto en core); no depende de
   `abi-linux` ni `abi-native`.

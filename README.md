@@ -19,7 +19,7 @@ en `abi_linux::types::seek`.
 
 Estado actual: contrato neutral KNA-1 de Fase 2/3, base de servicios y
 personalidades; el crate es `no_std`, sin dependencias, con
-`#![forbid(unsafe_code)]` y 33 tests de host. `feature::KNA1` anuncia
+`#![forbid(unsafe_code)]` y 37 tests de host. `feature::KNA1` anuncia
 `HANDLES`, `IPC`, `EVENT_QUEUE`, `HANDLE_FS`, `TIMERS`, `VM` (bit 8), `CONSOLE`
 y `TIME`; `ASYNC_SOCKETS` y `TASK_SPAWN` quedan reservados. `ipc_hub` acota
 handles de `VmObject`/`Mapping`/`File`/`Directory`/`Timer`, canales, timers y
@@ -27,11 +27,11 @@ mappings VM sin locks ni allocations; `memory` define W^X, flags y límites VM;
 `types` añade la metadata FS neutral y `ipc` el `TimerSpec` neutral. El package
 y el crate son `kavrion-abi` (import `kavrion_abi`) en el repositorio
 `repos/abi` (antes `kernel-abi`). Tras el corte de extracción/neutralización de
-2026-12-29, `kernel-services` expone hooks/APIs neutrales y no conserva
+2026-12-30, `kernel-services` expone hooks/APIs neutrales y no conserva
 uAPI/tablas Linux, mientras `abi-linux` concentra la traducción Linux (ver
 [`docs/estado.md`](docs/estado.md)). El servicio neutral `kernel-services`
-(`repos/services`) suma 703 tests y la personalidad Linux opcional `abi-linux`
-811 tests con el default (50 de contrato + 761 de adaptador) y 50 standalone.
+(`repos/services`) suma 773 tests y la personalidad Linux opcional `abi-linux`
+880 tests con el default (60 de contrato + 820 de adaptador) y 60 standalone.
 
 | Documento | Contenido |
 |---|---|

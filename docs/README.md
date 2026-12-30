@@ -40,7 +40,7 @@ archivos.
 | [`tecnica.md`](tecnica.md) | Decisiones de diseño, API pública, cobertura, testing y fases. | Para entender por qué un tipo o un error es así. | Implementador y reviewer. | §3 Decisiones, §4 Interfaz, §5 Cobertura, §6 Testing, §7 Fases |
 | [`estructura.md`](estructura.md) | Árbol de `src/`, responsabilidad por archivo, mapa de módulos, tests, dónde añadir código y límites. | Antes de crear un tipo, mover un módulo o revisar límites de dependencia. | Implementador e integrador. | §2 Responsabilidad, §4 Dónde añadir, §6 Qué no entra, §7 Límites |
 
-No hay carpeta `tests/`, `benches/` ni `examples/` en este repo. Los 33 tests
+No hay carpeta `tests/`, `benches/` ni `examples/` en este repo. Los 37 tests
 de host viven en `#[cfg(test)] mod tests` dentro de cada módulo de `src/`.
 
 ## Mapa orientado a tareas
@@ -80,7 +80,7 @@ de host viven en `#[cfg(test)] mod tests` dentro de cada módulo de `src/`.
 | `time` | [`../src/time.rs`](../src/time.rs) | Reexport de constantes y tipos de reloj neutrales. | `CLOCK_*`, `USEC_PER_SEC`, `NSEC_PER_SEC`, `NSEC_PER_SEC_U64`, `Timespec`. | 0 |
 | `types` | [`../src/types.rs`](../src/types.rs) | Escalares, tiempo, credenciales, `seek` y metadata/dirents FS. | `Pid`, `Uid`, `Gid`, `Mode`, `Dev`, `Ino`, `Off`, `Size`, `ClockId`, `Timespec`, `PeerCredentials`, `FileKind`, `FileMetadata`, `FsDirEntry`, `CLOCK_*`, `seek::{SET,CUR,END}`. | 4 |
 
-Total: 33 tests de host. La tabla no repite el detalle de cada campo; para eso
+Total: 37 tests de host. La tabla no repite el detalle de cada campo; para eso
 está `tecnica.md` §3 y el propio código.
 
 ## Superficie pública y contratos estables
@@ -152,11 +152,11 @@ a través de `kernel` y de las personalidades.
 ## Límites, deuda y próximos pasos
 
 - Fase 1/2 cerradas en contrato y servicios: los servicios neutrales viven en
-  `repos/services` (`kernel-services`, 703 tests) y usan `KvError`/`KvResult`,
+  `repos/services` (`kernel-services`, 773 tests) y usan `KvError`/`KvResult`,
   los tipos neutrales de este crate y hooks ABI neutrales (`process::result`,
   `process::policy`, señales, `waitid`/`wait4`, signalfd/inotify, red, DRM/
   input, terminal, poll/select, SysV IPC, klog, exec y cache `CURRENT_ABI`).
-  Tras el corte de extracción/neutralización de 2026-12-29 no conservan
+  Tras el corte de extracción/neutralización de 2026-12-30 no conservan
   semántica/uAPI/tablas Linux de red, DRM/input, proceso/exec/señales,
   montajes, vistas, consola, poll/select, SysV IPC ni klog; esa traducción vive
   en `abi-linux`. El dispatcher nativo KNA-1 del kernel implementa `VERSION`,
@@ -173,15 +173,15 @@ a través de `kernel` y de las personalidades.
   (`repos/abi-linux/src/seccomp/`), el codec de frame de
   señal (`signal_frame.rs`), `security_uapi/`, `linux_entry.rs`, las vistas
   Linux (`linux_views/`), el runtime Linux (`user_runtime/`) y el dispatcher
-  `dispatch/` (activado con el default: 811 tests = 50 de contrato + 761 de
-  adaptador, y 50 standalone). Todos los layouts POSIX/Linux (`Timeval`,
+  `dispatch/` (activado con el default: 880 tests = 60 de contrato + 820 de
+  adaptador, y 60 standalone). Todos los layouts POSIX/Linux (`Timeval`,
   `Itimerval`, `Itimerspec`, `Termios`, `WinSize`, `Rlimit`, `UtsName`,
   `SockaddrIn`, `SigEvent`, `SignalfdSiginfo`) viven en
   `repos/abi-linux/src/structs.rs`. El build por defecto de `kernel` es
   native-only (`default = ["abi-native"]`, sin `abi-linux`); el perfil
   Arch-compat activa la feature `abi-linux` y fija PID 1 a `AbiId::LINUX`. El
   repo `repos/abi-linux` incluye manifiesto `abi-linux.toml`
-  (`contract_tests=50`, `adapter_tests=761`) y `PKGBUILD` de
+  (`contract_tests=60`, `adapter_tests=820`) y `PKGBUILD` de
   `kavrion-abi-linux`; `kernel-user` es nativo KNA-1 sobre `kavrion-abi` y el
   runtime Linux está en `abi_linux::user_runtime`.
 - No hay aún conformidad binaria externa de KNA-1 ni versión de contrato
@@ -192,7 +192,7 @@ a través de `kernel` y de las personalidades.
   chmod/chown (`repos/services/src/vfs/permissions.rs:197-245`), nombres de
   opciones tmpfs (`repos/services/src/fd/mount.rs:291-333`), rutas de nodo y
   sysfs DRM (`repos/services/src/drm/mod.rs:47-49,170-178` y
-  `drm/sysfs_hooks.rs`), `ping_group_range`
+  `drm/sysfs_hooks.rs`), `ping_group_range` (movido a `abi-linux`),
   (`repos/services/src/net/icmp_socket.rs:10-75`), comentarios `CLONE_NEWUTS`
   (`repos/services/src/process/uts.rs`) y catálogo devfs de test-support
   (`repos/services/src/vfs/state/test_support.rs`). No hay `AllowUser` por
