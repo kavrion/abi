@@ -111,9 +111,10 @@ impl Timespec {
 /// Sender/peer credentials attached to IPC endpoints and socket messages.
 ///
 /// `pid` is the sender process identifier, `uid` its effective user ID and
-/// `gid` its effective group ID. The fields are neutral internal state; the
-/// Linux `ucred` structure is modelled by the `abi-linux` personality.
-#[repr(C)]
+/// `gid` its effective group ID. This is a neutral internal model with no
+/// guaranteed C or binary wire layout; ABI personalities provide their own
+/// wire types and explicit conversions (for example Linux `struct ucred` in
+/// `abi-linux`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PeerCredentials {
     pub pid: i32,
@@ -263,17 +264,25 @@ mod tests {
     }
 
     #[test]
-    fn timespec_and_credentials_layouts() {
+    fn timespec_layout_and_peer_credentials_model() {
         assert_eq!(size_of::<Timespec>(), 16);
         assert_eq!(core::mem::offset_of!(Timespec, tv_sec), 0);
         assert_eq!(core::mem::offset_of!(Timespec, tv_nsec), 8);
         assert_eq!(Timespec::from_nanos(1_500_000_001).tv_sec, 1);
         assert_eq!(Timespec::from_nanos(1_500_000_001).tv_nsec, 500_000_001);
         assert_eq!(Timespec::ZERO.as_nanos(), 0);
-        assert_eq!(size_of::<PeerCredentials>(), 12);
-        assert_eq!(core::mem::offset_of!(PeerCredentials, pid), 0);
-        assert_eq!(core::mem::offset_of!(PeerCredentials, uid), 4);
-        assert_eq!(core::mem::offset_of!(PeerCredentials, gid), 8);
+        // The neutral credential model has no wire layout contract; ABI
+        // personalities own and test their own wire encoding.
+        let creds = PeerCredentials::new(-1, 1000, 1001);
+        assert_eq!((creds.pid, creds.uid, creds.gid), (-1, 1000, 1001));
+        assert_eq!(
+            creds,
+            PeerCredentials {
+                pid: -1,
+                uid: 1000,
+                gid: 1001,
+            }
+        );
     }
 
     #[test]

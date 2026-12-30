@@ -1,9 +1,25 @@
-//! Neutral flag types for open, access and extended attributes.
+//! Neutral flag types for open, access and extended attributes (KNA-1).
 //!
-//! The bit values are opaque to the neutral core. The `abi-linux` personality
-//! translates its userspace flags into these values at the syscall boundary;
-//! starting with identical bit positions keeps the transition lossless while
-//! the native ABI keeps its own documented values.
+//! The bit values below are the explicit KNA-1 contract. [`OpenFlags`] uses
+//! the low two bits as the access mode (`RDONLY=0`, `WRONLY=1`, `RDWR=2`;
+//! `3` is invalid) and fixes the remaining open flag bits in a layout
+//! compatible with the Linux x86_64 `O_*` flags. The values are stable and
+//! must not be renumbered without changing the KNA-1 contract; the optional
+//! `abi-linux` personality still performs explicit Linux-to-neutral and
+//! neutral-to-Linux conversions at its syscall boundary instead of assuming
+//! raw bit identity.
+//!
+//! KNA-1 open flag values: `RDONLY=0o0`, `WRONLY=0o1`, `RDWR=0o2`,
+//! `CREAT=0o100`, `EXCL=0o200`, `NOCTTY=0o400`, `TRUNC=0o1000`,
+//! `APPEND=0o2000`, `NONBLOCK=0o4000`, `DSYNC=0o10000`, `FASYNC=0o20000`,
+//! `DIRECT=0o40000`, `LARGEFILE=0o100000`, `DIRECTORY=0o200000`,
+//! `NOFOLLOW=0o400000`, `NOATIME=0o1000000`, `CLOEXEC=0o2000000`,
+//! `SYNC=0o4010000`, `PATH=0o10000000` and `TMPFILE=0o20200000`.
+//!
+//! [`AccessMode`] carries the `access(2)` permission bits (`READ=4`, `WRITE=2`,
+//! `EXEC=1`, `F_OK=0`), also compatible with the Linux `R_OK`/`W_OK`/`X_OK`/
+//! `F_OK` values. Extended-attribute flags and limits are declared in
+//! [`xattr`].
 
 macro_rules! flags {
     ($name:ident, $ty:ty, [$($flag:ident = $value:expr),* $(,)?]) => {
@@ -66,13 +82,17 @@ flags!(
         RDWR = 0o2,
         CREAT = 0o100,
         EXCL = 0o200,
+        NOCTTY = 0o400,
         TRUNC = 0o1000,
         APPEND = 0o2000,
         NONBLOCK = 0o4000,
         DSYNC = 0o10000,
+        FASYNC = 0o20000,
         DIRECT = 0o40000,
+        LARGEFILE = 0o100000,
         DIRECTORY = 0o200000,
         NOFOLLOW = 0o400000,
+        NOATIME = 0o1000000,
         CLOEXEC = 0o2000000,
         SYNC = 0o4010000,
         PATH = 0o10000000,
@@ -80,6 +100,10 @@ flags!(
     ]
 );
 
+// Access-mode permission bits for `access(2)`.
+// The low three bits are a flag set: `F_OK = 0` (existence only),
+// `EXEC = 1`, `WRITE = 2` and `READ = 4`; combinations such as `READ|WRITE`
+// are valid. Bits outside `0o7` are outside the contract.
 flags!(AccessMode, u32, [READ = 4, WRITE = 2, EXEC = 1, F_OK = 0,]);
 
 /// Extended attribute flags and limits.
@@ -121,6 +145,55 @@ mod tests {
         assert_eq!(AccessMode::READ.bits(), 4);
         assert_eq!(AccessMode::WRITE.bits(), 2);
         assert_eq!(AccessMode::EXEC.bits(), 1);
+    }
+
+    #[test]
+    fn kna1_open_flag_values_are_explicit_and_consistent() {
+        let open_flags = [
+            (OpenFlags::RDONLY, 0o0),
+            (OpenFlags::WRONLY, 0o1),
+            (OpenFlags::RDWR, 0o2),
+            (OpenFlags::CREAT, 0o100),
+            (OpenFlags::EXCL, 0o200),
+            (OpenFlags::NOCTTY, 0o400),
+            (OpenFlags::TRUNC, 0o1000),
+            (OpenFlags::APPEND, 0o2000),
+            (OpenFlags::NONBLOCK, 0o4000),
+            (OpenFlags::DSYNC, 0o10000),
+            (OpenFlags::FASYNC, 0o20000),
+            (OpenFlags::DIRECT, 0o40000),
+            (OpenFlags::LARGEFILE, 0o100000),
+            (OpenFlags::DIRECTORY, 0o200000),
+            (OpenFlags::NOFOLLOW, 0o400000),
+            (OpenFlags::NOATIME, 0o1000000),
+            (OpenFlags::CLOEXEC, 0o2000000),
+            (OpenFlags::SYNC, 0o4010000),
+            (OpenFlags::PATH, 0o10000000),
+            (OpenFlags::TMPFILE, 0o20200000),
+        ];
+        for (flag, expected) in open_flags {
+            assert_eq!(flag.bits(), expected);
+        }
+        assert_eq!(OpenFlags::empty().bits(), 0);
+        assert_eq!(OpenFlags::RDONLY.bits(), 0);
+        assert_eq!(OpenFlags::WRONLY.bits() | OpenFlags::RDWR.bits(), 0o3);
+        assert!(OpenFlags::SYNC.contains(OpenFlags::DSYNC));
+        assert!(OpenFlags::TMPFILE.contains(OpenFlags::DIRECTORY));
+        assert!(!OpenFlags::RDWR.contains(OpenFlags::WRONLY));
+    }
+
+    #[test]
+    fn kna1_access_mode_values_are_explicit() {
+        assert_eq!(AccessMode::F_OK.bits(), 0);
+        assert_eq!(AccessMode::EXEC.bits(), 1);
+        assert_eq!(AccessMode::WRITE.bits(), 2);
+        assert_eq!(AccessMode::READ.bits(), 4);
+        assert_eq!(
+            AccessMode::READ.bits() | AccessMode::WRITE.bits() | AccessMode::EXEC.bits(),
+            0o7
+        );
+        assert!(AccessMode::empty().contains(AccessMode::F_OK));
+        assert!(!AccessMode::READ.contains(AccessMode::WRITE));
     }
 
     #[test]
