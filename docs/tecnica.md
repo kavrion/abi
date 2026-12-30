@@ -213,7 +213,7 @@ pub mod syscall {
    flags, handles, capacidades, identidad, personalidades y registro en el
    kernel.
 2. **Fase 2 (completada)**: servicios neutrales movidos a `repos/services`
-   (`kernel-services`, 705 tests) sobre `KvError`/`KvResult`, tipos neutrales y
+   (`kernel-services`, 703 tests) sobre `KvError`/`KvResult`, tipos neutrales y
    hooks ABI neutrales; el dispatcher nativo KNA-1 cubre `VERSION`,
    `TASK_SELF`, `YIELD`, `EXIT`, handles, canales, `EVENT_WAIT`, VM con W^X,
    FS por handles y timers, y el default native-only de `kernel` ejecuta
@@ -224,19 +224,31 @@ pub mod syscall {
    `repos/abi-linux/src/dispatch/`, con `repos/abi-linux/src/seccomp/`,
    `repos/abi-linux/src/signal_frame.rs`, `security_uapi/`, `linux_views/`,
    `user_runtime/` y feature
-   `kernel-adapter` (773 tests default = 50 contrato + 723 adaptador; 50
-   standalone). La uAPI Linux de red, DRM/input, proceso/exec, montajes,
-   consola, poll/select, SysV IPC y klog ya está movida; la deuda restante está
-   en superficies de protocolo/fallbacks mínimos (`repos/net/src/netlink/route.rs`
-   como inventario neutral, codec rtnetlink en
-   `repos/abi-linux/src/dispatch/net/`, `repos/fs/src/sysfs/fallback.rs` y
-   `repos/fs/src/devfs/catalog.rs`, wrapper `dynamic::plan_main` en
-   `repos/services/src/dynamic/mod.rs`) y en `TASK_SPAWN`/servicios KNA nativos
-   completos.
+   `kernel-adapter` (811 tests default = 50 contrato + 761 adaptador; 50
+   standalone). La uAPI/política Linux de red/rtnetlink, DRM/input, proceso/exec/
+   prioridad CFS/credenciales, montajes/VFS/`F_SEAL_*`/device numbers/tmpfs
+   `mode=1777`, consola, poll/select, SysV IPC, eventfd, namespaces, `BLK*`,
+   `uevent` y klog ya está movida; `kernel-core` usa `Strict` por defecto y
+   `AllowUser` solo lo instala `abi-linux/src/linux_entry.rs`. No quedan
+   `plan_main` de producción ni catálogos Linux en `repos/fs` (fallbacks
+   neutrales vacíos en `sysfs/fallback.rs` y `devfs/catalog.rs` con las vistas
+   Linux en `abi-linux/src/linux_views/`) ni tablas rtnetlink en `repos/net`
+   (modelo neutral en `network`/`netlink::route`; mapeos en
+   `repos/abi-linux/src/dispatch/net/netlink/route/linux.rs` y codecs en
+   `route/{wire,route_wire}.rs`; `services/src/net/route.rs` convierte
+   semánticamente). La deuda restante honesta está en servicios (sesión/tty/fork
+   POSIX, DAC chmod/chown en `services/src/vfs/permissions.rs:197-245`, nombres
+   de opciones tmpfs en `services/src/fd/mount.rs:291-333`, rutas/sysfs DRM,
+   `ping_group_range` en `services/src/net/icmp_socket.rs:10-75`, comentarios UTS
+   y catálogo devfs de test-support), en `kernel-fs` (`ninep/wire.rs:5` y
+   comentarios de vistas) y en `TASK_SPAWN`/servicios KNA nativos completos,
+   timers KNA con polling/yield, userland ring3, ARM/microkernel y release
+   firmado/hardware.
 4. **Fase 4 (paquete base presente)**: `repos/abi-linux` incluye manifiesto
-   `abi-linux.toml` (schema 1, `default=false`) y `PKGBUILD` de
-   `kavrion-abi-linux`; el perfil Arch-compat activa la feature `abi-linux` y el
-   default native-only no la enlaza.
+   `abi-linux.toml` (schema 1, `default=false`, `contract_tests=50`,
+   `adapter_tests=761`) y `PKGBUILD` de `kavrion-abi-linux`; el perfil
+   Arch-compat activa la feature `abi-linux` y el default native-only no la
+   enlaza.
 
 Límites actuales: el dispatcher nativo cubre handles/canales/eventos/VM/FS
 básico/timers; `TASK_SPAWN` (loader nativo validado y bootstrap de handles) y

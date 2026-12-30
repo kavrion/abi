@@ -1,11 +1,21 @@
-//! Neutral capability numbers and masks.
+//! Neutral capability numbers and masks (KNA-1 contract).
 //!
 //! Capabilities are explicit, attenuable authority bits stored in process
-//! credentials and checked by VFS and IPC services. The numeric assignment is
-//! an internal core detail; the `abi-linux` personality maps the Linux
-//! `CAP_*` names onto these bits.
+//! credentials and checked by VFS and IPC services.
+//!
+//! KNA-1 fixes the capability numbers `0..=40` as stable contract values:
+//! they are deliberately compatible with the Linux x86_64 `CAP_*` names and
+//! numbers (`CHOWN=0` through `CHECKPOINT_RESTORE=40`). This compatibility is
+//! an explicit KNA-1 guarantee, not an implicit layout assumption: the
+//! optional `abi-linux` personality still translates its Linux capability
+//! numbers and masks through explicit tables (`caps::linux_cap_to_neutral`,
+//! `caps::neutral_to_linux`, `caps::linux_mask_to_neutral_mask` and
+//! `caps::neutral_mask_to_linux_mask`).
+//!
+//! Bit `n` of a mask represents capability number `n`; bits above [`LAST_CAP`]
+//! are outside the contract and [`attenuate`] truncates them.
 
-/// Highest capability number known by the neutral core.
+/// Highest capability number known by the neutral core (KNA-1 value 40).
 pub const LAST_CAP: u32 = 40;
 
 /// Own files and change ownership checks.
@@ -116,5 +126,70 @@ mod tests {
         assert_eq!(attenuate(ALL, 1 << DAC_OVERRIDE), 1 << DAC_OVERRIDE);
         assert_eq!(attenuate(0, ALL), 0);
         assert_eq!(ALL.count_ones(), LAST_CAP + 1);
+        assert!(!has(ALL, LAST_CAP + 1));
+        assert!(!has(u64::MAX, u32::MAX));
+        assert_eq!(attenuate(u64::MAX, u64::MAX), ALL);
+    }
+
+    #[test]
+    fn kna1_capability_numbers_are_explicit_from_zero_to_last_cap() {
+        assert_eq!(LAST_CAP, 40);
+        let ordered = [
+            CHOWN,
+            DAC_OVERRIDE,
+            DAC_READ_SEARCH,
+            FOWNER,
+            FSETID,
+            KILL,
+            SETGID,
+            SETUID,
+            SETPCAP,
+            IMMUTABLE,
+            NET_BIND_SERVICE,
+            NET_BROADCAST,
+            NET_ADMIN,
+            NET_RAW,
+            IPC_LOCK,
+            IPC_OWNER,
+            SYS_MODULE,
+            SYS_RAWIO,
+            SYS_CHROOT,
+            SYS_PTRACE,
+            SYS_PACCT,
+            SYS_ADMIN,
+            SYS_BOOT,
+            SYS_NICE,
+            SYS_RESOURCE,
+            SYS_TIME,
+            SYS_TTY_CONFIG,
+            MKNOD,
+            LEASE,
+            AUDIT_WRITE,
+            AUDIT_CONTROL,
+            SETFCAP,
+            MAC_OVERRIDE,
+            MAC_ADMIN,
+            SYSLOG,
+            WAKE_ALARM,
+            BLOCK_SUSPEND,
+            AUDIT_READ,
+            PERFMON,
+            BPF,
+            CHECKPOINT_RESTORE,
+        ];
+        assert_eq!(ordered.len(), LAST_CAP as usize + 1);
+        let mut seen = 0u64;
+        for (expected, actual) in ordered.iter().copied().enumerate() {
+            let expected = expected as u32;
+            assert_eq!(actual, expected, "KNA-1 capability value {expected}");
+            let bit = 1u64 << actual;
+            assert_eq!(seen & bit, 0, "duplicate capability value {actual}");
+            seen |= bit;
+            assert!(has(ALL, actual));
+            assert!(has(u64::MAX, actual));
+        }
+        assert_eq!(seen, ALL);
+        assert_eq!(ALL, (1u64 << (LAST_CAP + 1)) - 1);
+        assert_eq!(ALL, 0x0000_01ff_ffff_ffff);
     }
 }

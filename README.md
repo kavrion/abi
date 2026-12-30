@@ -26,9 +26,12 @@ handles de `VmObject`/`Mapping`/`File`/`Directory`/`Timer`, canales, timers y
 mappings VM sin locks ni allocations; `memory` define W^X, flags y límites VM;
 `types` añade la metadata FS neutral y `ipc` el `TimerSpec` neutral. El package
 y el crate son `kavrion-abi` (import `kavrion_abi`) en el repositorio
-`repos/abi` (antes `kernel-abi`). El servicio neutral `kernel-services`
-(`repos/services`) suma 705 tests y la personalidad Linux opcional `abi-linux`
-773 tests con el default (50 de contrato + 723 de adaptador) y 50 standalone.
+`repos/abi` (antes `kernel-abi`). Tras el corte de extracción/neutralización de
+2026-12-29, `kernel-services` expone hooks/APIs neutrales y no conserva
+uAPI/tablas Linux, mientras `abi-linux` concentra la traducción Linux (ver
+[`docs/estado.md`](docs/estado.md)). El servicio neutral `kernel-services`
+(`repos/services`) suma 703 tests y la personalidad Linux opcional `abi-linux`
+811 tests con el default (50 de contrato + 761 de adaptador) y 50 standalone.
 
 | Documento | Contenido |
 |---|---|

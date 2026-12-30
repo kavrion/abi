@@ -36,5 +36,9 @@ Este repositorio (`kavrion-abi` en `repos/abi`) forma parte del workspace del
 kernel Kavrion y se edita junto al resto de repos de componentes bajo `repos/`.
 Los crates entre repos usan dependencias de path hermanas; `abi-linux` y
 `abi-native` lo declaran como `kavrion-abi = { path = "../abi" }`, y
-`kernel-services` depende de él para sus errores/tipos neutrales. Clona el
-workspace completo para compilar.
+`kernel-services` depende de él para sus errores/tipos neutrales. Tras el corte
+de extracción/neutralización de 2026-12-29, `kernel-services` suma 703 tests y
+expone hooks/APIs neutrales, `abi-linux` suma 811 tests default (50 contrato +
+761 adaptador) y el workspace valida 3067 tests passed / 0 failed / 1 ignored;
+el contrato neutral y sus 33 tests no cambian. Clona el workspace completo para
+compilar.

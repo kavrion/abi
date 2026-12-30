@@ -152,16 +152,19 @@ a través de `kernel` y de las personalidades.
 ## Límites, deuda y próximos pasos
 
 - Fase 1/2 cerradas en contrato y servicios: los servicios neutrales viven en
-  `repos/services` (`kernel-services`, 705 tests) y usan `KvError`/`KvResult`,
+  `repos/services` (`kernel-services`, 703 tests) y usan `KvError`/`KvResult`,
   los tipos neutrales de este crate y hooks ABI neutrales (`process::result`,
   `process::policy`, señales, `waitid`/`wait4`, signalfd/inotify, red, DRM/
   input, terminal, poll/select, SysV IPC, klog, exec y cache `CURRENT_ABI`).
-  El dispatcher nativo KNA-1 del kernel implementa `VERSION`, `TASK_SELF`,
-  `YIELD`, `EXIT`, `CONSOLE_WRITE`, `TIME_*`, handles, canales, `EVENT_WAIT`,
-  VM con W^X, FS por handles sobre FDs internos y timers; solo `TASK_SPAWN`
-  queda reservado con `KvError::NotSupported` (falta loader nativo validado y
-  bootstrap de handles). El init nativo actual es una consola de línea en
-  contexto kernel.
+  Tras el corte de extracción/neutralización de 2026-12-29 no conservan
+  semántica/uAPI/tablas Linux de red, DRM/input, proceso/exec/señales,
+  montajes, vistas, consola, poll/select, SysV IPC ni klog; esa traducción vive
+  en `abi-linux`. El dispatcher nativo KNA-1 del kernel implementa `VERSION`,
+  `TASK_SELF`, `YIELD`, `EXIT`, `CONSOLE_WRITE`, `TIME_*`, handles, canales,
+  `EVENT_WAIT`, VM con W^X, FS por handles sobre FDs internos y timers; solo
+  `TASK_SPAWN` queda reservado con `KvError::NotSupported` (falta loader nativo
+  validado y bootstrap de handles). El init nativo actual es una consola de
+  línea en contexto kernel.
 - `KnaVersion::CURRENT` declara KNA-1.0, kernel 0.1 y los bits `HANDLES`,
   `IPC`, `EVENT_QUEUE`, `HANDLE_FS`, `TIMERS`, `VM`, `CONSOLE` y `TIME`;
   `ASYNC_SOCKETS` y `TASK_SPAWN` quedan reservados y fuera de `feature::KNA1`.
@@ -170,7 +173,7 @@ a través de `kernel` y de las personalidades.
   (`repos/abi-linux/src/seccomp/`), el codec de frame de
   señal (`signal_frame.rs`), `security_uapi/`, `linux_entry.rs`, las vistas
   Linux (`linux_views/`), el runtime Linux (`user_runtime/`) y el dispatcher
-  `dispatch/` (activado con el default: 773 tests = 50 de contrato + 723 de
+  `dispatch/` (activado con el default: 811 tests = 50 de contrato + 761 de
   adaptador, y 50 standalone). Todos los layouts POSIX/Linux (`Timeval`,
   `Itimerval`, `Itimerspec`, `Termios`, `WinSize`, `Rlimit`, `UtsName`,
   `SockaddrIn`, `SigEvent`, `SignalfdSiginfo`) viven en
@@ -178,17 +181,34 @@ a través de `kernel` y de las personalidades.
   native-only (`default = ["abi-native"]`, sin `abi-linux`); el perfil
   Arch-compat activa la feature `abi-linux` y fija PID 1 a `AbiId::LINUX`. El
   repo `repos/abi-linux` incluye manifiesto `abi-linux.toml`
-  (`contract_tests=50`, `adapter_tests=723`) y `PKGBUILD` de
+  (`contract_tests=50`, `adapter_tests=761`) y `PKGBUILD` de
   `kavrion-abi-linux`; `kernel-user` es nativo KNA-1 sobre `kavrion-abi` y el
   runtime Linux está en `abi_linux::user_runtime`.
 - No hay aún conformidad binaria externa de KNA-1 ni versión de contrato
   expuesta en `/proc`; la identidad visible sale de `identity.rs` y de la capa
-  que la consuma. La deuda restante de neutralidad está en superficies de
-  servicio/protocolo y fallbacks mínimos documentados en el workspace
-  (`repos/net/src/netlink/route.rs` como inventario neutral y codec rtnetlink en
-  `repos/abi-linux/src/dispatch/net/`, `repos/fs/src/sysfs/fallback.rs` y
-  `repos/fs/src/devfs/catalog.rs`, wrapper `dynamic::plan_main` en
-  `repos/services/src/dynamic/mod.rs`), no en este contrato.
+  que la consuma. La deuda restante de neutralidad está acotada y documentada,
+  no en este contrato: servicios conserva el modelo neutral/POSIX de sesión/
+  tty/fork (`repos/services/src/process/{session,tty,fork,limits}.rs`), DAC
+  chmod/chown (`repos/services/src/vfs/permissions.rs:197-245`), nombres de
+  opciones tmpfs (`repos/services/src/fd/mount.rs:291-333`), rutas de nodo y
+  sysfs DRM (`repos/services/src/drm/mod.rs:47-49,170-178` y
+  `drm/sysfs_hooks.rs`), `ping_group_range`
+  (`repos/services/src/net/icmp_socket.rs:10-75`), comentarios `CLONE_NEWUTS`
+  (`repos/services/src/process/uts.rs`) y catálogo devfs de test-support
+  (`repos/services/src/vfs/state/test_support.rs`). No hay `AllowUser` por
+  defecto en `kernel-core` (`Strict`; `AllowUser` solo lo instala
+  `abi-linux/src/linux_entry.rs`), ni wrapper `dynamic::plan_main`, ni
+  catálogos Linux en `repos/fs` (los fallbacks `sysfs/fallback.rs` y
+  `devfs/catalog.rs` son neutrales vacíos; las vistas/catálogos Linux están en
+  `abi-linux/src/linux_views/`), ni tablas rtnetlink en `repos/net`
+  (el modelo neutral vive en `repos/net/src/network` y
+  `repos/net/src/netlink/route.rs`; los mapeos/wire rtnetlink en
+  `repos/abi-linux/src/dispatch/net/netlink/route/linux.rs` y
+  `route/{wire,route_wire}.rs`; `repos/services/src/net/route.rs` convierte
+  semánticamente). Los codecs de protocolo son 9P2000.L
+  (`wire_error`/`map_wire_error` en `repos/fs/src/ninep/wire.rs`) y
+  rtnetlink; `Rusage`, `SigAction` y `SigSet` siguen sin modelar en
+  `abi-linux/src/structs.rs`.
 - Cualquier tipo nuevo que cruce la frontera necesita test de tamaño,
   alineación y offsets; no se acepta un layout sin comprobación.
 
