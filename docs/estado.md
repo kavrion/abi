@@ -40,10 +40,10 @@ congelado como base del resto de capas.
   `VERSION_LINE`, `OS_RELEASE=RELEASE` y `VERSION_SYSCTL=VERSION`. `SYSNAME`
   no vive aquí: lo aporta `abi-linux` como `Linux` para su capa de
   compatibilidad.
-- Suite de host: **33 tests**, todos en `#[cfg(test)] mod tests` dentro de `src/`
+- Suite de host: **37 tests**, todos en `#[cfg(test)] mod tests` dentro de `src/`
   (incluye layouts de `Timespec`/`PeerCredentials`/`FileMetadata`/`FsDirEntry` y
   `TimerSpec`, máquinas de estados VM/timers/handles FS y validación de flags).
-- Validación local del workspace (2026-12-29): **3067 tests** passed / 0 failed
+- Validación local del workspace (2026-12-30): **3251 tests** passed / 0 failed
   / 1 ignored; `fmt --check`, clippy workspace all-targets, bare-metal
   default/`abi-linux` y UEFI `--features uefi,abi-linux` OK; builds native-only y
   UEFI release OK; `cargo tree -p kernel` default sin `abi-linux`; tests de
@@ -55,19 +55,19 @@ congelado como base del resto de capas.
 
 - `repos/abi-native` implementa `AbiPersonality` para `AbiId::NATIVE` y
   depende solo de `kavrion-abi`.
-- `repos/services` (`kernel-services`, 703 tests) concentra los servicios
+- `repos/services` (`kernel-services`, 773 tests) concentra los servicios
   neutrales (procesos, fd, VFS, consola, red, DRM, input, almacenamiento,
   drivers, `user_mem`, `console_io`, `timer`, `poll_support`, `select`,
   `sysvipc`, `init`, hooks ABI neutrales, APIs neutrales de red/terminal/
   poll/exec y cache `CURRENT_ABI`) sobre `KvError`/`KvResult` y los tipos
   neutrales de este crate; no depende de `abi-linux` ni `abi-native`, y su
   feature `test-support` expone helpers de prueba. Tras el corte de
-  extracción/neutralización de 2026-12-29 no conserva semántica/uAPI/tablas
+  extracción/neutralización de 2026-12-30 no conserva semántica/uAPI/tablas
   Linux de red, DRM/input, proceso/exec/señales, montajes, vistas, consola,
   poll/select, SysV IPC ni klog; expone hooks/APIs neutrales para que
   `abi-linux` instale sus políticas.
-- `repos/abi-linux` (`abi-linux`, 811 tests default = 50 contrato + 761
-  adaptador y 50 standalone) es la capa Linux opcional: depende de
+- `repos/abi-linux` (`abi-linux`, 880 tests default = 60 contrato + 820
+  adaptador y 60 standalone) es la capa Linux opcional: depende de
   `kavrion-abi`, aporta `AbiId::LINUX`, el contrato Linux movido (todos los
   layouts POSIX/Linux en `structs.rs`), `convert`, el motor seccomp
   (`repos/abi-linux/src/seccomp/`), el codec de frame de señal
@@ -78,7 +78,7 @@ congelado como base del resto de capas.
   wait status, montajes/VFS/F_SEAL/device numbers/tmpfs `mode=1777`, consola,
   poll/select, SysV IPC, eventfd, namespaces, `BLK*`, `uevent` y klog, feature
   `kernel-adapter`). El repo incluye manifiesto `abi-linux.toml`
-  (`contract_tests=50`, `adapter_tests=761`) y `PKGBUILD` de
+  (`contract_tests=60`, `adapter_tests=820`) y `PKGBUILD` de
   `kavrion-abi-linux`. `repos/user` (`kernel-user`, 22 tests) es userland nativo
   KNA-1 sobre `kavrion-abi`; el runtime Linux se movió a
   `abi_linux::user_runtime`.
@@ -103,7 +103,7 @@ congelado como base del resto de capas.
    flags, handles, capacidades, identidad, personalidades y registro del kernel.
    Cerrada en contrato y tests de host.
 2. **Fase 2 (completada)**: servicios neutrales movidos a `repos/services`
-   (`kernel-services`, 703 tests) sobre `KvError`/`KvResult`, tipos neutrales y
+   (`kernel-services`, 773 tests) sobre `KvError`/`KvResult`, tipos neutrales y
    hooks ABI neutrales; `abi-linux` contiene el dispatcher `dispatch/` con
    feature `kernel-adapter`, `seccomp/`, `signal_frame.rs`, `security_uapi/`,
    `linux_views/` y `user_runtime/`, y `kernel` tiene perfil default
@@ -115,11 +115,11 @@ congelado como base del resto de capas.
    estructuras, capacidades, errores, seccomp, frames de señal, file caps,
    vistas `/proc`/`/sys`/cgroup2/`/dev`/`/dev/pts`/`kmsg`, uAPI de red/DRM/
    input/montajes/consola/poll/SysV/klog y las políticas/codecs extraídos en el
-   corte de 2026-12-29; `kernel-core` usa `Strict` por defecto y `AllowUser`
+   corte de 2026-12-30; `kernel-core` usa `Strict` por defecto y `AllowUser`
    solo lo instala `abi-linux/src/linux_entry.rs`. La deuda restante acotada
    está en servicios (modelo POSIX de sesión/tty/fork, DAC chmod/chown en
    `services/src/vfs/permissions.rs:197-245`, nombres de opciones tmpfs en
-   `services/src/fd/mount.rs:291-333`, rutas/sysfs DRM, `ping_group_range` en
+   `services/src/fd/mount.rs:291-333`, rutas/sysfs DRM, `ping_group_range` movido a `abi-linux/src/dispatch/net/ping_group_range.rs`; antes en
    `services/src/net/icmp_socket.rs:10-75`, comentarios UTS y catálogo devfs de
    test-support) y en `kernel-fs` (tabla 9P2000.L en `ninep/wire.rs` y
    comentarios de vistas). No quedan wrapper `dynamic::plan_main` ni catálogos
@@ -129,8 +129,8 @@ congelado como base del resto de capas.
    `abi-linux/src/dispatch/net/netlink/route/linux.rs` y codecs en
    `route/{wire,route_wire}.rs`).
 4. **Fase 4 — empaquetado modular y cierre**: el manifiesto
-   `abi-linux.toml` (schema 1, `default=false`, `contract_tests=50`,
-   `adapter_tests=761`) y `PKGBUILD` de `kavrion-abi-linux` ya existen; el
+   `abi-linux.toml` (schema 1, `default=false`, `contract_tests=60`,
+   `adapter_tests=820`) y `PKGBUILD` de `kavrion-abi-linux` ya existen; el
    perfil Arch-compat activa la feature `abi-linux` y el default native-only no
    la enlaza. Quedan firma del adaptador y activación modular completa. El
    repositorio es `repos/abi` y el package `kavrion-abi`.
@@ -162,8 +162,9 @@ congelado como base del resto de capas.
   `repos/services/src/process/{session,tty,fork,limits}.rs`, DAC chmod/chown en
   `repos/services/src/vfs/permissions.rs:197-245`, nombres de opciones tmpfs en
   `repos/services/src/fd/mount.rs:291-333`, rutas de nodo y sysfs DRM en
-  `repos/services/src/drm/{mod.rs,sysfs_hooks.rs}`, `ping_group_range` en
-  `repos/services/src/net/icmp_socket.rs:10-75`, comentarios `CLONE_NEWUTS` en
+  `repos/services/src/drm/{mod.rs,sysfs_hooks.rs}`, `ping_group_range` movido a
+  `repos/abi-linux/src/dispatch/net/ping_group_range.rs` (antes en
+  `repos/services/src/net/icmp_socket.rs`), comentarios `CLONE_NEWUTS` en
   `repos/services/src/process/uts.rs` y catálogo devfs de test-support en
   `repos/services/src/vfs/state/test_support.rs`; en `repos/fs`,
   `ninep/wire.rs:5` mantiene el codec de errores 9P2000.L y quedan comentarios
